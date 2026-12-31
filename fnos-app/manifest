@@ -1,0 +1,17 @@
+appname=com.quarkgroupsave.app
+version=1.0.0
+display_name=夸克快存
+desc=基于用户自有夸克账号与群聊的分享链接自动转存与整理工具。配置本人 Cookie 与群聊后，按定点计划拉取群消息中的分享链接，经关键字过滤、去重后自动转存到本人夸克网盘并按规范重命名。仅用于个人资源备份，使用者须自行确保对转存内容拥有合法权利。
+source=thirdparty
+platform=all
+maintainer=Keane
+maintainer_url=
+os_min_version=1.2.1202
+desktop_uidir=ui
+desktop_applaunchname=com.quarkgroupsave.app.main
+ctl_stop=true
+checkport=false
+disable_authorization_path=true
+install_dep_apps=python312
+install_type=
+changelog=1.0.0：网关访问路径改为 /app/com-quarkgroupsave-app；支持个人夸克账号与本人群聊分享链接自动转存、去重与统一命名；账号头像改由后端同源代取，修复手机端不显示头像；移动端页面左右边距缩小至与顶部间距一致；安装向导按最新界面与功能重写；导入配置后自动刷新全部页面使配置立即生效；设置页新增「使用帮助」入口，打开独立本地帮助页面介绍功能与转存步骤；导出备份兼容手机端（飞牛 App 内优先调起系统保存位置选择，不支持时改用系统分享或复制内容保存，普通浏览器保持直接下载）；飞牛 App 内「外观-跟随系统」自动改为「定时切换」并支持编辑夜间时段；执行记录与资源页名称超链接统一字号、单行居中省略并保留首尾文字；执行记录长文件名默认收起可点「更多」展开；任务与记录列表布局精简优化；新增转存主目录集中管理与配置导入导出；设置页分层折叠、各面板独立保存并显示版本号；账号显示真实昵称与头像；整体界面按 UI 框架统一并支持白天/黑夜/自动主题。

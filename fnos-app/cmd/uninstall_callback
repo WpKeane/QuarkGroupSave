@@ -1,0 +1,40 @@
+#!/bin/bash
+# 卸载回调：按向导选择清理或保留应用数据。
+# wizard_uninstall_mode 由 wizard/uninstall 收集（keep / purge），同时兼容旧字段 wizard_delete_data。
+# 未传任何向导字段（如 CLI、系统内部卸载）时一律保留数据，绝不误删。
+set -u
+
+PKGVAR="${TRIM_PKGVAR:-}"
+MODE="${wizard_uninstall_mode:-}"
+if [ -z "$MODE" ] && [ "${wizard_delete_data:-false}" = "true" ]; then
+    MODE="purge"
+fi
+LOG="${TRIM_TEMP_LOGFILE:-/dev/null}"
+
+say() {
+    echo "$*" >> "$LOG" 2>/dev/null || true
+    echo "$*"
+}
+
+[ -n "$PKGVAR" ] || { say "[卸载] TRIM_PKGVAR 为空，跳过数据处理"; exit 0; }
+
+case "$MODE" in
+    purge)
+        # 路径护栏：只处理本应用自己的数据目录，防止环境变量污染导致 rm 打偏
+        case "$PKGVAR" in
+            /vol[0-9]*/@appdata/com.quarkgroupsave.app|/vol[0-9]*/@appdata/quarkgroupsave)
+                # 逐项删除，不删 PKGVAR 目录本身（交给系统或下次安装重建）
+                rm -rf -- "$PKGVAR/data" "$PKGVAR/home" "$PKGVAR/tmp" \
+                          "$PKGVAR/app.log" "$PKGVAR/app.pid" "$PKGVAR/config.env" 2>/dev/null || true
+                say "[卸载] 已清除 Cookie、群聊配置、消息与执行记录（不影响夸克网盘文件）"
+                ;;
+            *)
+                say "[卸载] TRIM_PKGVAR 不是预期的应用数据目录（$PKGVAR），跳过删除以保护数据"
+                ;;
+        esac
+        ;;
+    *)
+        say "[卸载] 保留数据：Cookie、群聊配置、消息与执行记录仍在 $PKGVAR/data，重装后可继续使用"
+        ;;
+esac
+exit 0

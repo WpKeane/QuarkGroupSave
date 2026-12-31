@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>使用帮助 · 夸克快存</title>
+<script>
+/* 首屏防闪：与主应用共用 localStorage['quarkgroupsave_theme']，保持外观一致 */
+(function () {
+  try {
+    var p = JSON.parse(localStorage.getItem('quarkgroupsave_theme') || '{}');
+    var token = function (v) {
+      v = String(v == null ? '' : v).trim().toLowerCase();
+      return v === 'dark' || v === '20' ? 'dark' : (v === 'light' || v === '10' ? 'light' : '');
+    };
+    var hint = '';
+    try {
+      hint = token(localStorage.getItem('os-theme-mode')) || token(localStorage.getItem('fnos-theme-mode'));
+      if (window.parent && window.parent !== window) {
+        var d = window.parent.document;
+        hint = hint || token(d.body && d.body.getAttribute && d.body.getAttribute('theme-mode')) ||
+          token(d.documentElement && d.documentElement.getAttribute && d.documentElement.getAttribute('theme-mode'));
+      }
+    } catch (e) {}
+    var mode = p.mode || 'system';
+    var inRange = function (from, to) {
+      var re = /^(\d{1,2}):(\d{2})$/;
+      var a = re.exec(from || '19:00'), b = re.exec(to || '07:00');
+      if (!a || !b) return false;
+      var now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+      var s = Number(a[1]) * 60 + Number(a[2]), e = Number(b[1]) * 60 + Number(b[2]);
+      return s === e ? false : (s < e ? (cur >= s && cur < e) : (cur >= s || cur < e));
+    };
+    var dark = false;
+    if (mode === 'dark') dark = true;
+    else if (mode === 'light') dark = false;
+    else if (mode === 'schedule') dark = inRange(p.from, p.to);
+    else dark = hint ? hint === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<style>
+  html, body { height: auto; min-height: 100%; overflow: auto; overscroll-behavior: auto; }
+  body { background: var(--bg); }
+  .help { max-width: 840px; margin: 0 auto; padding: 14px 16px calc(48px + env(safe-area-inset-bottom)); }
+  .help-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .help-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: var(--text); text-decoration: none; }
+  .help-brand .logo { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--brand); color: var(--brand-ink); flex: none; }
+  .help-brand .logo svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .help-top .btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+  .help-hero { padding: 22px 20px 20px; background: linear-gradient(160deg, var(--brand-soft), var(--panel) 72%); }
+  .help-hero h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.3; }
+  .help-hero .lead { margin: 0; font-size: 14px; line-height: 1.75; color: var(--text); }
+  .help-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .help-tags .pill { font-size: 12px; }
+
+  .toc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .toc a { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; background: var(--panel-2); color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.35; border: 1px solid transparent; }
+  .toc a:hover { border-color: var(--brand); color: var(--brand); }
+  .toc .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--brand-soft); color: var(--brand); font-size: 11px; font-weight: 700; }
+
+  .help h2 { font-size: 17px; margin: 0 0 4px; }
+  .help section { scroll-margin-top: 12px; }
+  .sec-sub { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+  .help h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+  .help p { margin: 0 0 8px; font-size: 14px; line-height: 1.75; }
+  .help p:last-child { margin-bottom: 0; }
+  .help ul, .help ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8; }
+  .help li + li { margin-top: 2px; }
+  .help strong { font-weight: 600; }
+  .help code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--brand); background: var(--brand-soft); padding: 1px 5px; border-radius: 5px; white-space: nowrap; }
+
+  .feat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .feat { padding: 12px; border-radius: 12px; background: var(--panel-2); min-width: 0; }
+  .feat .ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); margin-bottom: 8px; }
+  .feat .ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .feat h3 { font-size: 13.5px; margin-bottom: 4px; }
+  .feat p { font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+
+  .concept { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .concept > div { padding: 12px; border-radius: 12px; border: 1px dashed var(--line-2); }
+  .concept h3 { color: var(--brand); }
+  .concept p { font-size: 12.5px; color: var(--muted); line-height: 1.65; }
+
+  .step { position: relative; padding-left: 38px; }
+  .step + .step { margin-top: 18px; padding-top: 18px; border-top: 1px dashed var(--line); }
+  .step .num { position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--brand-ink); font-size: 13px; font-weight: 700; }
+  .step .step-title { font-size: 15px; font-weight: 600; margin: 2px 0 8px; line-height: 1.4; }
+  .step .step-title small { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+
+  .tip, .warn { margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.7; }
+  .tip { background: var(--brand-soft); color: var(--text); border-left: 3px solid var(--brand); }
+  .warn { background: var(--danger-soft); color: var(--text); border-left: 3px solid var(--danger); }
+  .tip:first-child, .warn:first-child { margin-top: 0; }
+
+  .kv { display: grid; gap: 10px; }
+  .kv-row { display: grid; grid-template-columns: 112px 1fr; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); align-items: start; }
+  .kv-row .k { font-size: 13px; font-weight: 600; color: var(--text); }
+  .kv-row .v { font-size: 12.5px; line-height: 1.7; color: var(--muted); }
+  .kv-row .v strong { color: var(--text); font-weight: 600; }
+
+  .flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .flow .node { padding: 10px 8px; border-radius: 10px; background: var(--panel-2); text-align: center; font-size: 12px; line-height: 1.5; color: var(--text); }
+  .flow .node b { display: block; font-size: 12.5px; color: var(--brand); margin-bottom: 2px; }
+
+  details.faq { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; background: var(--panel); }
+  details.faq + details.faq { margin-top: 8px; }
+  details.faq summary { cursor: pointer; list-style: none; padding: 12px 24px 12px 0; font-size: 14px; font-weight: 600; line-height: 1.5; position: relative; outline: none; }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::after { content: "+"; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 18px; font-weight: 400; line-height: 1; }
+  details.faq[open] summary::after { content: "−"; color: var(--brand); }
+  details.faq summary:focus-visible { color: var(--brand); }
+  details.faq .a { padding: 0 0 12px; font-size: 13px; line-height: 1.75; color: var(--muted); }
+  details.faq .a p { font-size: 13px; margin: 0 0 6px; color: var(--muted); }
+  details.faq .a p:last-child { margin-bottom: 0; }
+  details.faq .a strong { color: var(--text); }
+
+  .help-foot { text-align: center; margin-top: 22px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+  .help-foot a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+
+  @media (max-width: 560px) {
+    .help-hero { padding: 18px 16px; }
+    .help-hero h1 { font-size: 20px; }
+    .feat-grid, .concept, .toc { grid-template-columns: 1fr; }
+    .flow { grid-template-columns: 1fr 1fr; }
+    .kv-row { grid-template-columns: 1fr; gap: 4px; }
+    .help { padding-left: 12px; padding-right: 12px; }
+    .help .panel { padding: 14px; }
+  }
+  @media print {
+    html, body { overflow: visible; background: #fff; }
+    .help-top .btn { display: none; }
+    .panel { box-shadow: none; break-inside: avoid; }
+    details.faq { break-inside: avoid; }
+    details.faq .a { display: block; }
+  }
+</style>
+</head>
+<body>
+<div class="help">
+  <div class="help-top">
+    <a class="help-brand" href="../">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg></span>
+      <span>夸克快存</span>
+    </a>
+    <a class="btn ghost small" href="../" id="backLink">返回应用</a>
+  </div>
+
+  <header class="panel help-hero">
+    <h1>使用帮助</h1>
+    <p class="lead">夸克快存是一款运行在飞牛 NAS 上的个人文件整理工具：它会把你在<strong>本人夸克群聊</strong>里收到的分享链接读取出来，按你设定的规则自动保存到<strong>自己的夸克网盘</strong>，并做好去重、命名和记录。</p>
+    <div class="help-tags">
+      <span class="pill">本地运行</span>
+      <span class="pill">自动转存</span>
+      <span class="pill">同名跳过</span>
+      <span class="pill">统一命名</span>
+      <span class="pill">定时计划</span>
+      <span class="pill">备份恢复</span>
+    </div>
+  </header>
+
+  <nav class="panel" aria-label="本页目录">
+    <h2 style="margin-bottom:10px;">本页内容</h2>
+    <div class="toc">
+      <a href="#s1"><span class="n">1</span>它能做什么</a>
+      <a href="#s2"><span class="n">2</span>开始前准备</a>
+      <a href="#s3"><span class="n">3</span>五步完成第一次自动转存</a>
+      <a href="#s4"><span class="n">4</span>页面与菜单说明</a>
+      <a href="#s5"><span class="n">5</span>常见问题</a>
+      <a href="#s6"><span class="n">6</span>数据保存与使用声明</a>
+    </div>
+  </nav>
+
+  <section class="panel" id="s1">
+    <h2>1. 它能做什么</h2>
+    <p class="sec-sub">简单说：群里有新的分享链接 → 应用按你的规则帮你在网盘里存一份 → 告诉你存了什么、跳过了什么。</p>
+    <div class="feat-grid">
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></div>
+        <h3>读取群聊分享</h3>
+        <p>从你勾选的群聊中读取最新消息，识别其中的夸克网盘分享链接与标题；多个群聊统一管理。</p>
+      </div>
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg></div>
+        <h3>按任务自动转存</h3>
+        <p>每个任务有自己的匹配关键字、保存目录、文件类型和命名规则；命中后自动保存到「主目录 / 任务名称」。</p>
+      </div>
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
+        <h3>不重复保存</h3>
+        <p>目标目录已有同名文件会自动跳过；同一个链接只记录一次处理结果，资源页清楚显示「已转存 / 已跳过 / 转存失败」。</p>
+      </div>
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg></div>
+        <h3>按需要筛选</h3>
+        <p>用关键字或正则筛选资源名称，也可以按文件类型（视频、音频、图片、文档）只保留你要保存的那几类。</p>
+      </div>
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 20V10M6 20v-4M18 20V4"/></svg></div>
+        <h3>只存最新、只留几个</h3>
+        <p>按文件名里的编号与目录已有文件比较，只保存更新的那份；还能只保留最近 N 个文件，多余的自动移入网盘回收站。</p>
+      </div>
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M17 14l3 3-3 3"/></svg></div>
+        <h3>统一命名</h3>
+        <p>内置常用命名规则，也可自定义。可对保存目录里已有文件批量重命名，执行前先预览，重名文件会明确提示。</p>
+      </div>
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3>定时自动执行</h3>
+        <p>按星期和时间点自动请求群聊并检查新消息里的链接，不用一直手动刷新。手动刷新和执行不受计划限制。</p>
+      </div>
+      <div class="feat">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h16v6H4zM4 14h16v6H4z"/><path d="M8 7h.01M8 17h.01"/></svg></div>
+        <h3>记录与备份</h3>
+        <p>每次转存、每次请求群聊都有记录，可筛选、删除、按天数自动清理；配置与数据可一键导出备份，重装或换机后导入恢复。</p>
+      </div>
+    </div>
+    <div class="flow" aria-label="工作流程">
+      <div class="node"><b>① 请求群聊</b>读取已选群聊的最新消息</div>
+      <div class="node"><b>② 提取链接</b>识别分享链接与对应名称</div>
+      <div class="node"><b>③ 匹配任务</b>按关键字与文件类型判断</div>
+      <div class="node"><b>④ 转存归档</b>保存到主目录并记录结果</div>
+    </div>
+  </section>
+
+  <section class="panel" id="s2">
+    <h2>2. 开始前准备</h2>
+    <p class="sec-sub">只需要两样东西：你的夸克账号登录态（Cookie），以及至少一个已选群聊。下面两个概念先了解，后面就不容易迷糊。</p>
+    <div class="concept">
+      <div>
+        <h3>Cookie 是什么？</h3>
+        <p>你在浏览器登录夸克网页版后的身份凭据，相当于一把临时钥匙。应用用它代你读取本人账号的群聊消息并把文件存到本人网盘。它只保存在这台 NAS 的本机数据目录，不会写入日志，也不会上传到别的服务。</p>
+      </div>
+      <div>
+        <h3>转存主目录是什么？</h3>
+        <p>保存文件的根目录，默认预置 <code>/来自：分享</code>，可以添加多个。任务选择其中一个后，最终保存位置会自动拼上任务名称，例如主目录 <code>/来自：分享</code> + 任务「项目资料」→ <code>/来自：分享/项目资料</code>。</p>
+      </div>
+    </div>
+    <div class="tip">准备清单：① 本人夸克账号，能正常登录 pan.quark.cn；② 想读取的群聊（你自己在群里）；③ 一台已安装本应用的飞牛 NAS。</div>
+  </section>
+
+  <section class="panel" id="s3">
+    <h2>3. 五步完成第一次自动转存</h2>
+    <p class="sec-sub">第一次使用按顺序做一遍，大约几分钟。之后应用就会按你的规则自动工作。</p>
+
+    <div class="step">
+      <span class="num">1</span>
+      <div class="step-title">配置账号 Cookie<small>设置页最上方账号行</small></div>
+      <ul>
+        <li>在电脑浏览器打开并登录 <strong>pan.quark.cn</strong>（用你自己的账号）。</li>
+        <li>按 <strong>F12</strong> 打开开发者工具，切到「网络 / Network」，刷新一下页面。</li>
+        <li>在请求列表里点任意一条请求，在「请求标头 / Headers」中找到 <strong>Cookie</strong> 一行，复制冒号后面的整段内容。</li>
+        <li>回到应用「设置」页顶部账号行，点「编辑」，粘贴后保存。</li>
+      </ul>
+      <div class="tip">保存成功后，账号行会显示你账号的头像和昵称，说明 Cookie 可用。之后如果提示 Cookie 失效或显示「未配置 Cookie」，按同样方法重新获取并更新即可。</div>
+      <div class="warn">Cookie 等同于你的账号登录态，请不要发给别人；导出的备份文件里也包含 Cookie，请妥善保管。</div>
+    </div>
+
+    <div class="step">
+      <span class="num">2</span>
+      <div class="step-title">确认转存主目录<small>设置 → 转存主目录</small></div>
+      <ul>
+        <li>点开该菜单，默认已有 <code>/来自：分享</code>，可以直接用。</li>
+        <li>想换位置或增加备份根目录：在输入框填写网盘里的目录路径（如 <code>/我的备份</code>），点「添加」；也可以点「选择」从网盘里点选目录。</li>
+        <li>这里维护的是「父目录」，不用手动把任务名称拼进去，应用会在转存时自动拼接。</li>
+      </ul>
+    </div>
+
+    <div class="step">
+      <span class="num">3</span>
+      <div class="step-title">选择要读取的群聊<small>设置 → 群聊</small></div>
+      <ul>
+        <li>点「获取账号群聊」，稍等片刻会列出你账号下的会话。</li>
+        <li>在列表里勾选需要读取的群聊（可搜索群名或群 ID）。</li>
+        <li>点「保存群聊」。只有已保存的群聊才会在刷新或定时请求时被读取。</li>
+      </ul>
+    </div>
+
+    <div class="step">
+      <span class="num">4</span>
+      <div class="step-title">新建第一个转存任务<small>任务 → + 新建任务</small></div>
+      <p>按页面从上到下填写即可，下面解释每个选项的作用：</p>
+      <div class="kv">
+        <div class="kv-row"><div class="k">任务名称</div><div class="v">给任务起个好记的名字，如「项目资料」。它同时用作<strong>保存目录名</strong>和<strong>默认匹配关键字</strong>。</div></div>
+        <div class="kv-row"><div class="k">转存主目录</div><div class="v">从设置里维护的主目录中选一个。表单下方会提示最终保存位置：<strong>主目录 / 任务名称</strong>。</div></div>
+        <div class="kv-row"><div class="k">匹配资源关键字</div><div class="v">用来判断分享名称是否属于这个任务。每行一个关键字，任意一个命中就算匹配；支持正则。留空时直接用任务名称去匹配。</div></div>
+        <div class="kv-row"><div class="k">重命名方案</div><div class="v">转存时是否给文件改名。刚开始建议选「不重命名（保留原文件名）」；需要统一格式时再选内置方案或自定义规则，下方有变量说明。</div></div>
+        <div class="kv-row"><div class="k">转存文件类型</div><div class="v">视频 / 音频 / 图片 / 文档，可多选。只保存勾选的类型，其余跳过；<strong>全部不选表示不限制类型</strong>（新建时默认勾选视频，可按需调整）。</div></div>
+        <div class="kv-row"><div class="k">递归子目录</div><div class="v">分享里有多层文件夹、需要连同子文件夹里的文件一起保存时勾选；不勾选只保存第一层的文件（如果分享只有一个总文件夹，会自动进入这一层）。</div></div>
+        <div class="kv-row"><div class="k">仅转存最新编号文件</div><div class="v">用文件名里的编号去和保存目录里已有文件比较，只保存更大的编号，避免旧内容反复保存。</div></div>
+        <div class="kv-row"><div class="k">仅保留最新的 N 个</div><div class="v">勾选后，每次转存完按编号从大到小只保留最近 N 个文件，其余旧文件会被移入网盘回收站（可在回收站恢复）。不确定可以先不勾。</div></div>
+        <div class="kv-row"><div class="k">启用此任务</div><div class="v">保持勾选才会参与自动检查。取消勾选后任务仍在列表里，但会置灰并排到后面，不参与自动匹配。</div></div>
+      </div>
+      <div class="tip">填好后点「保存任务」。之后想修改，在任务列表点「编辑」，表单会在该任务下方展开，改完再保存即可。</div>
+    </div>
+
+    <div class="step">
+      <span class="num">5</span>
+      <div class="step-title">运行一次并查看结果<small>资源 / 任务 / 概览</small></div>
+      <ol>
+        <li>打开<strong>资源</strong>页，点右上角「刷新」：立刻请求所选群聊的最新消息，把其中的分享链接收进清单。每条资源会显示最近一次处理状态：已转存 / 已跳过 / 转存失败。</li>
+        <li>打开<strong>任务</strong>页，点「立即执行任务检查」：按当前所有任务规则，把清单中匹配的链接检查并转存一遍。</li>
+        <li>回到<strong>概览</strong>页：查看当前状态、统计数字和「任务执行记录」。点开记录里的「更多」，可以看到保存了哪些文件；失败或跳过时备注会写明原因。</li>
+        <li>设置<strong>定时请求计划</strong>（设置 → 定时请求计划）：选择星期（一个都不选表示每天），再添加时间点（可加多个，例如 06:00、18:00）。到点后应用会自动请求群聊并检查本次新消息里的链接。不设置时间点则不自动请求，只能手动刷新。</li>
+      </ol>
+      <div class="tip">手动「立即执行任务检查」会按规则重扫数据库里已匹配的链接；定时自动触发时只检查本次新消息里的链接，更省心也更省资源。</div>
+    </div>
+  </section>
+
+  <section class="panel" id="s4">
+    <h2>4. 页面与菜单说明</h2>
+    <p class="sec-sub">应用只有四个主页面：概览、任务、资源、设置。底部或左侧导航可以随时切换。</p>
+    <div class="kv">
+      <div class="kv-row"><div class="k">概览</div><div class="v"><strong>看全局。</strong>顶部是当前状态与统计卡片；下方是记录区，分「任务执行记录」和「群聊请求记录」。可按任务、状态筛选，支持全选、删除选中、清空全部，也会按保留天数自动清理。</div></div>
+      <div class="kv-row"><div class="k">任务</div><div class="v"><strong>管规则。</strong>「+ 新建任务」创建规则；列表每行显示任务名称与规则摘要，「编辑」在原位置展开表单；「⋯」菜单里有「统一命名」「重置记录」「删除」。
+        <br>· <strong>统一命名</strong>：按本任务的命名规则，批量重命名保存目录里已有文件，执行前有预览确认。
+        <br>· <strong>重置记录</strong>：清除该任务的去重记录，让处理过的资源可以重新检查。
+        <br>· <strong>删除</strong>：只删除任务配置，不会删除网盘里已保存的文件。</div></div>
+      <div class="kv-row"><div class="k">资源</div><div class="v"><strong>看清单。</strong>列出从群聊提取出的分享链接，顶部可按群聊筛选，右上角「刷新」会请求最新消息并入库。点资源名称可在新窗口打开原分享页。</div></div>
+      <div class="kv-row"><div class="k">设置</div><div class="v"><strong>做配置。</strong>除顶部账号行外，其余菜单默认收起，标题下方会显示当前配置摘要，点标题展开修改，每个菜单各自保存：</div></div>
+    </div>
+    <div class="kv" style="margin-top:10px;">
+      <div class="kv-row"><div class="k">账号行</div><div class="v">显示 Cookie 对应的真实昵称与头像；点「编辑」更新 Cookie。</div></div>
+      <div class="kv-row"><div class="k">转存主目录</div><div class="v">集中添加、删除转存主目录，供创建任务时选择。</div></div>
+      <div class="kv-row"><div class="k">群聊</div><div class="v">获取账号群聊并勾选要读取的群，保存后生效。</div></div>
+      <div class="kv-row"><div class="k">关键字过滤</div><div class="v">只保留资源名称命中任一关键字的资源，多个关键字任一命中即可，支持正则（忽略大小写）。<strong>只影响「资源」页清单的显示，不改变任务自己的匹配规则</strong>；留空则显示全部。</div></div>
+      <div class="kv-row"><div class="k">定时请求计划</div><div class="v">设置自动请求群聊的星期与时间点；时间点留空表示不自动请求。</div></div>
+      <div class="kv-row"><div class="k">高级设置</div><div class="v">· <strong>消息保留天数</strong>：默认 30 天，过期自动清理，超出范围的历史消息也不会入库。
+        <br>· <strong>基准拉取条数</strong>：默认 50，只读；发现消息有断档时会自动临时扩大（最多 500 条），空闲后回落。
+        <br>· <strong>配置导入与导出</strong>：导出完整备份（含 Cookie、群聊、任务、关键字、计划、消息与执行记录）；导入默认合并记录，勾选「覆盖已有记录」则完全按备份还原。备份含登录态，请妥善保管。</div></div>
+      <div class="kv-row"><div class="k">数据维护与说明</div><div class="v">· <strong>清理数据库消息记录</strong>：按全部 / 当天 / 3 天 / 7 天 / 30 天或自定义天数清理已入库消息，不影响配置、任务、去重与执行记录。
+        <br>· <strong>状态与记录</strong>：重置资源转存状态、重置任务运行统计、清空执行记录、清空群聊请求记录、重置全部状态与记录。
+        <br>· <strong>使用声明</strong>：使用前请阅读。</div></div>
+      <div class="kv-row"><div class="k">外观</div><div class="v">白天 / 黑夜 / 自动三选一。普通浏览器中自动项为「跟随系统」；飞牛 App 内自动项为「定时切换」，点「编辑」可修改夜间时段（默认 19:00 至次日 07:00），到点自动切换。</div></div>
+      <div class="kv-row"><div class="k">使用帮助</div><div class="v">打开本页，随时回看功能说明与操作步骤。</div></div>
+    </div>
+  </section>
+
+  <section class="panel" id="s5">
+    <h2>5. 常见问题</h2>
+    <p class="sec-sub">遇到问题先看这里，大部分情况都能自己解决。</p>
+
+    <details class="faq">
+      <summary>配置好了，为什么资源一直没有自动转存？</summary>
+      <div class="a">
+        <p>按下面顺序排查：</p>
+        <p>1. 打开<strong>任务</strong>页，确认任务处于启用状态（未启用的任务会置灰并排在后面）；</p>
+        <p>2. 检查任务的<strong>匹配资源关键字</strong>是否能命中分享名称。留空时是用任务名称去匹配的，名称不一致就可能匹配不到；</p>
+        <p>3. 检查<strong>转存文件类型</strong>是否包含分享里的文件类型（全不选才是不限制）；</p>
+        <p>4. 到<strong>资源</strong>页点「刷新」拉取最新消息，再回任务页点「立即执行任务检查」；</p>
+        <p>5. 到<strong>概览</strong>页看「任务执行记录」的备注，失败或跳过原因会写在那里。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>资源显示「已跳过」是出错了吗？</summary>
+      <div class="a">
+        <p>不是故障。常见原因有：目标目录已有同名文件；文件类型不在任务勾选范围内；开启了「仅转存最新编号文件」而目录里已有相同或更新的编号；分享里没有可保存的文件等。具体原因可以在执行记录里查看备注。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>同一个链接会被反复保存、重复占用空间吗？</summary>
+      <div class="a">
+        <p>不会。应用会记录每个链接的处理结果，同一链接只处理一次；即使换任务再次匹配，目标目录已有同名文件时也会自动跳过。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>改了任务名称，以前转存的文件会跟着搬家吗？</summary>
+      <div class="a">
+        <p>不会自动移动。最终保存位置是按当前任务名称拼接的，改名后新文件会保存到新目录，旧目录里的文件保持原样。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>「统一命名」会删除我的文件吗？</summary>
+      <div class="a">
+        <p>执行前会弹出预览确认，列出每个文件的新旧名称。如果有多个文件会改成同一个名字，页面会用醒目标注列出「将删除的重名文件」——同一目标名只保留一个，其余移入网盘回收站，可在回收站恢复。确认无误再执行。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>换机、重装或修改应用后，怎么恢复原来的配置和数据？</summary>
+      <div class="a">
+        <p>在旧环境打开「设置 → 高级设置 → 配置导入与导出」，点「导出备份」得到一个 <code>.json</code> 备份文件；在新环境同一位置点「导入备份」选择它即可。默认按主键合并现有记录（保留现有、补入缺失），勾选「覆盖已有记录」会先清空旧记录再完全按备份还原。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>手机上导出备份提示下载失败怎么办？</summary>
+      <div class="a">
+        <p>新版已针对手机环境做了适配：如果当前环境支持系统保存位置选择，会直接弹出另存页面，选好目录确认即可；不支持时会改为「分享文件」（调起系统分享面板保存到手机）或展示备份内容让你「复制内容」，粘贴保存为 <code>.json</code> 文件即可。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>飞牛 App 里外观「自动」为什么不跟随系统？</summary>
+      <div class="a">
+        <p>飞牛 App 的页面容器不会把系统的深浅色状态传给应用，所以应用在飞牛 App 内会把自动项改为「定时切换」：在「设置 → 外观」点「编辑」，设置夜间开始与结束时间，到点自动在白天与黑夜之间切换。用电脑或手机浏览器打开时，自动项仍然是「跟随系统」。</p>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>卸载应用会删掉我的配置和记录吗？</summary>
+      <div class="a">
+        <p>卸载时会弹出向导让你选择：保留应用数据（便于以后重新安装继续使用）或完全清除应用数据。按向导提示选择即可；卸载不会影响你网盘里已经转存的文件。</p>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" id="s6">
+    <h2>6. 数据保存与使用声明</h2>
+    <p class="sec-sub">用得安心，也请了解边界。</p>
+    <ul>
+      <li><strong>本地保存</strong>：Cookie、群聊、任务、消息与各类记录都保存在这台 NAS 的应用数据目录中；应用不会把它们上传到第三方服务器。</li>
+      <li><strong>接口访问</strong>：除保存文件到你自己的夸克网盘外，应用只访问你本人账号的夸克官方接口，用于读取群聊消息、列出目录与转存文件。</li>
+      <li><strong>Cookie 安全</strong>：Cookie 等同账号登录态，仅保存在本机（相关数据文件权限受限），不会写入日志；导出的备份包含 Cookie，请像保管密码一样保管备份文件。</li>
+      <li><strong>数据清理</strong>：卸载时可选择保留或清除全部应用数据；也可以在「设置 → 数据维护与说明」里手动清理消息与各类记录。</li>
+    </ul>
+    <div class="tip" style="margin-top:12px;">
+      <strong>使用声明：</strong>本应用仅用于用户本人夸克账号与本人群聊内的个人文件备份与整理，不提供、不索引、不分发任何第三方内容。使用者须自行确保对转存内容拥有合法权利，并自行评估使用 Cookie 与第三方接口可能带来的账号风险；由此产生的责任由使用者自行承担。
+    </div>
+  </section>
+
+  <div class="help-foot">
+    夸克快存 · 使用帮助<br>
+    <a href="../">返回应用</a>
+  </div>
+</div>
+<script>
+  // 返回应用：优先关闭本页（从应用内新开时），否则回到应用首页
+  var back = document.getElementById('backLink');
+  if (back) back.addEventListener('click', function (e) {
+    if (window.history.length > 1 && document.referrer && new URL(document.referrer, location.href).origin === location.origin) {
+      e.preventDefault();
+      window.history.back();
+    }
+  });
+</script>
+</body>
+</html>

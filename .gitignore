@@ -1,0 +1,16 @@
+# 私有/本地文件（绝不入库）：开发者签名证书与私钥
+.private/
+.workbuddy/
+
+# 上架材料、研究笔记、构建与打包产物
+store_assets/
+QuarkCode/
+dist/
+*.fpk
+
+# Python / 系统垃圾
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+*.log

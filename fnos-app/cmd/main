@@ -1,0 +1,160 @@
+#!/bin/bash
+# 应用中心按 start / stop / restart / status 调这个脚本。
+# 退出码：0 成功（status：在运行）；1 失败；3 没在运行。
+# 用户可见的错误写入 $TRIM_TEMP_LOGFILE。
+set -u
+
+LOG_FILE="${TRIM_PKGVAR}/app.log"
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+DATA_DIR="${TRIM_PKGVAR}/data"
+SOCKET="${TRIM_APPDEST}/quarkgroupsave.sock"
+APPNAME=com.quarkgroupsave.app
+PY="/var/apps/python312/target/bin/python3"
+ENTRY="${TRIM_APPDEST}/server/quarkgroupsave.py"
+
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "${LOG_FILE}"; }
+die_user() {
+    log "[ERROR] $*"
+    [ -z "${TRIM_TEMP_LOGFILE:-}" ] || echo "$*" > "${TRIM_TEMP_LOGFILE}"
+    exit 1
+}
+owner() { stat -c %u:%g "${TRIM_PKGVAR}" 2>/dev/null; }
+
+pid_alive() {
+    [ -f "${PID_FILE}" ] || return 1
+    local pid; pid="$(cat "${PID_FILE}" 2>/dev/null)"
+    [ -n "${pid}" ] || return 1
+    kill -0 "${pid}" 2>/dev/null || return 1
+    [ -r "/proc/${pid}/cmdline" ] || return 0
+    tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null | grep -q -- "quarkgroupsave.py"
+}
+
+running_pid() {
+    local pid
+    for pid in $(pgrep -f -- "${ENTRY}" 2>/dev/null); do
+        [ "${pid}" = "$$" ] && continue
+        echo "${pid}"
+        return 0
+    done
+    return 1
+}
+
+as_user() {
+    local o u n
+    o="$(owner)"; u="${o%%:*}"
+    if [ -n "${u}" ] && [ "${u}" != "0" ]; then
+        n="$(id -un "${u}" 2>/dev/null)" && { echo "${n}"; return 0; }
+    fi
+    [ -n "${TRIM_USERNAME:-}" ] && [ "${TRIM_USERNAME}" != "root" ] && echo "${TRIM_USERNAME}"
+}
+
+fix_owner() {
+    local o u g
+    [ "$(id -u)" = "0" ] || return 0
+    o="$(owner)"; [ -n "${o}" ] || return 0
+    u="${o%%:*}"; g="${o##*:}"
+    find "$@" -xdev \( ! -uid "${u}" -o ! -gid "${g}" \) -exec chown -h "${o}" {} + 2>/dev/null
+}
+
+# 网关以 www-data 连接 Unix socket。socket 由 Python 以 0600 创建，
+# 这里仅精确放行 www-data，绝不开放 0666；来源身份另由 SO_PEERCRED 强制校验。
+grant_gateway_acl() {
+    # Linux 不支持给 socket 设 POSIX ACL（setfacl 会报 Invalid argument），
+    # 因此 root 下以 chgrp www-data + 0660 为主路径：owner=应用自身、group=网关。
+    if [ "$(id -u)" = "0" ] && getent group www-data >/dev/null 2>&1; then
+        if chgrp www-data "${SOCKET}" 2>/dev/null && chmod 660 "${SOCKET}" 2>/dev/null; then
+            log "socket 所属组设为 www-data（0660），仅网关与应用所有者可连"
+            return 0
+        fi
+    fi
+    if command -v setfacl >/dev/null 2>&1 && setfacl -m u:www-data:rw "${SOCKET}" 2>/dev/null; then
+        log "socket 已通过 ACL 精确放行 www-data"
+        return 0
+    fi
+    if chmod 660 "${SOCKET}" 2>/dev/null; then
+        log "socket 权限 0660（按组放行网关；来源仍由 SO_PEERCRED 强制校验）"
+        return 0
+    fi
+    log "[WARN] 无法放宽 socket 权限，仅所有者可连；若网关无法访问，请检查 www-data 组或运行权限"
+}
+
+start() {
+    if pid_alive; then
+        log "已在运行，pid=$(cat "${PID_FILE}")"
+        return 0
+    fi
+    [ -f "${ENTRY}" ] || die_user "安装包里缺少 server/quarkgroupsave.py，请重新安装"
+    [ -x "${PY}" ] || PY="$(command -v python3 || true)"
+    [ -n "${PY}" ] || die_user "找不到 Python 3 运行时，请确认 python312 依赖已安装"
+
+    local stray
+    stray="$(running_pid)" && { log "发现未登记的旧进程 pid=${stray}，先停掉"; stop; }
+
+    mkdir -p "${DATA_DIR}" 2>/dev/null || die_user "数据目录写不进去：${DATA_DIR}"
+    fix_owner "${DATA_DIR}"
+
+    rm -f "${SOCKET}" 2>/dev/null || true
+    export QUARKGROUPSAVE_SOCKET="${SOCKET}"
+    export QUARKGROUPSAVE_DATA_DIR="${DATA_DIR}"
+
+    local ruser ru rg
+    if [ "$(id -u)" != "0" ]; then
+        setsid nohup "${PY}" "${ENTRY}" >> "${LOG_FILE}" 2>&1 < /dev/null &
+    else
+        ruser="$(as_user)"
+        [ -n "${ruser}" ] || die_user "数据目录属主是 root，不能以 root 运行，请卸载（保留数据）后重装"
+        ru="$(id -u "${ruser}" 2>/dev/null)"; rg="$(id -g "${ruser}" 2>/dev/null)"
+        if command -v setpriv >/dev/null 2>&1 && [ -n "${ru}" ] && [ -n "${rg}" ]; then
+            setsid nohup setpriv --reuid="${ru}" --regid="${rg}" --init-groups \
+                "${PY}" "${ENTRY}" >> "${LOG_FILE}" 2>&1 < /dev/null &
+        else
+            setsid nohup runuser -u "${ruser}" -- "${PY}" "${ENTRY}" >> "${LOG_FILE}" 2>&1 < /dev/null &
+        fi
+    fi
+    echo $! > "${PID_FILE}"
+
+    local i ok=0
+    for i in $(seq 1 100); do
+        [ -S "${SOCKET}" ] && { ok=1; break; }
+        pid_alive || break
+        sleep 0.1
+    done
+    if [ "${ok}" != "1" ]; then
+        local tail_msg; tail_msg="$(tail -n 12 "${LOG_FILE}" 2>/dev/null)"
+        pid_alive && kill "$(cat "${PID_FILE}" 2>/dev/null)" 2>/dev/null
+        rm -f "${PID_FILE}"
+        log "[ERROR] 启动失败，socket 没有生成"
+        [ -z "${TRIM_TEMP_LOGFILE:-}" ] || printf '启动失败，下面是日志最后几行：\n%s\n' "${tail_msg}" > "${TRIM_TEMP_LOGFILE}"
+        exit 1
+    fi
+    grant_gateway_acl
+    log "已启动 pid=$(cat "${PID_FILE}") socket=${SOCKET}"
+}
+
+stop() {
+    local pid i
+    pid=""
+    pid_alive && pid="$(cat "${PID_FILE}")"
+    [ -n "${pid}" ] || pid="$(running_pid)" || true
+    if [ -n "${pid}" ]; then
+        log "准备停止 pid=${pid}"
+        kill "${pid}" 2>/dev/null
+        for i in $(seq 1 100); do
+            kill -0 "${pid}" 2>/dev/null || break
+            sleep 0.1
+        done
+        kill -9 "${pid}" 2>/dev/null || true
+    fi
+    for pid in $(running_pid 2>/dev/null || true); do kill -9 "${pid}" 2>/dev/null || true; done
+    rm -f "${PID_FILE}" "${SOCKET}" 2>/dev/null || true
+    log "已停止"
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; start ;;
+    status) pid_alive && exit 0; running_pid >/dev/null && exit 0; exit 3 ;;
+    *) echo "用法: $0 {start|stop|restart|status}" >&2; exit 1 ;;
+esac
+exit 0

@@ -1,0 +1,61 @@
+/* ==========================================================================
+   示例皮肤 · 墨线（ink）
+   --------------------------------------------------------------------------
+   扁平极简：小圆角、去阴影、靠 1px 描边分层；品牌色用墨绿。
+   用于说明「只换令牌就能换掉整套观感」。
+   ========================================================================== */
+
+:root {
+  --bg: #f6f7f6;
+  --panel: #ffffff;
+  --panel-2: #f0f2f1;
+  --text: #0f1513;
+  --muted: #5f6c69;
+  --line: #d9e0de;
+  --line-2: #bcc7c4;
+
+  --brand: #14695c;
+  --brand-2: #1c8a79;
+  --brand-soft: #dcefe9;
+  --brand-ink: #ffffff;
+  --danger: #b3362c;
+  --danger-soft: #fbe6e4;
+
+  /* 形态：小圆角 + 无阴影，完全靠线框 */
+  --radius: 10px;
+  --shadow: none;
+
+  /* 导航：近实色 + 细描边（同样保留毛玻璃，只是更「纸片」） */
+  --tabbar-bg: rgba(255, 255, 255, .86);
+  --tabbar-line: #d9e0de;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0c0f0e;
+  --panel: #121716;
+  --panel-2: #171d1c;
+  --text: #e6ecea;
+  --muted: #84938f;
+  --line: #222a28;
+  --line-2: #2f3a37;
+
+  --brand: #3fbfa9;
+  --brand-2: #63d6c2;
+  --brand-soft: #0f332d;
+  --brand-ink: #03110f;
+  --danger: #ef7b70;
+  --danger-soft: #38201d;
+
+  --shadow: none;
+  --tabbar-bg: rgba(18, 23, 22, .86);
+  --tabbar-line: rgba(255, 255, 255, .1);
+}
+
+/* 皮肤层：扁平风格下，悬浮导航改用「细边框 + 弱阴影」，选中项加下划指示 */
+.tabbar {
+  border-radius: 16px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .04);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.tabbar a.active { box-shadow: inset 0 -2px 0 var(--brand); border-radius: 8px; }
+.item-card { border-radius: 10px; }

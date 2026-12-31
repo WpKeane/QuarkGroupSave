@@ -1,0 +1,59 @@
+/* ==========================================================================
+   示例皮肤 · 暖阳（sunset）
+   --------------------------------------------------------------------------
+   换肤只做三件事：① 覆写语义令牌 ② 调整圆角 / 阴影等形态令牌 ③ 必要时改导航材质。
+   不改任何 DOM 结构、类名与 JS。加载顺序：tokens.css → base.css → components.css → 本文件。
+   ========================================================================== */
+
+:root {
+  /* 表面：暖米色底 + 偏暖白面板 */
+  --bg: #faf4ec;
+  --panel: #fffdf9;
+  --panel-2: #f7efe3;
+  --text: #2a211b;
+  --muted: #8a7768;
+  --line: #efe2d2;
+  --line-2: #e0cdb8;
+
+  /* 品牌：落日橙 */
+  --brand: #d2622a;
+  --brand-2: #f08a4b;
+  --brand-soft: #fdeadd;
+  --brand-ink: #ffffff;
+  --danger: #c0392b;
+  --danger-soft: #fbe6e2;
+
+  /* 形态：更大圆角 + 暖调柔和阴影 */
+  --radius: 18px;
+  --shadow: 0 1px 2px rgba(90, 50, 20, .05), 0 8px 22px rgba(90, 50, 20, .07);
+
+  /* 悬浮导航：偏暖的奶白玻璃 */
+  --tabbar-bg: rgba(255, 250, 242, .72);
+  --tabbar-line: rgba(255, 255, 255, .75);
+}
+
+:root[data-theme="dark"] {
+  --bg: #191310;
+  --panel: #231b16;
+  --panel-2: #2c221b;
+  --text: #f3e9e0;
+  --muted: #a8968a;
+  --line: #3a2d24;
+  --line-2: #4d3c30;
+
+  --brand: #f08a4b;
+  --brand-2: #ffab73;
+  --brand-soft: #3d2618;
+  --brand-ink: #2a1305;
+  --danger: #f07a6f;
+  --danger-soft: #3a1f1c;
+
+  --shadow: none;
+  --tabbar-bg: rgba(36, 27, 22, .76);
+  --tabbar-line: rgba(255, 255, 255, .08);
+}
+
+/* 皮肤层：在令牌之外做的少量形态微调（保持克制，别写业务选择器） */
+.tabbar { box-shadow: 0 12px 32px rgba(120, 70, 30, .18), 0 2px 8px rgba(120, 70, 30, .08); }
+.modal { border-radius: 20px; }
+.panel { border-radius: var(--radius); }

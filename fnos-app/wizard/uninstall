@@ -1,0 +1,21 @@
+[
+  {
+    "stepTitle": "卸载 夸克快存",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "📦 <b>卸载 夸克快存</b><br>──────────────<br>Cookie、群聊配置、消息与执行记录都保存在应用数据目录。选「保留」时重装后接着用；两种方式都不会删除你夸克网盘里的文件。"
+      },
+      {
+        "type": "radio",
+        "field": "wizard_uninstall_mode",
+        "label": "卸载方式",
+        "initValue": "keep",
+        "options": [
+          {"label": "💾 保留数据，重装后接着用", "value": "keep"},
+          {"label": "🧹 完全卸载，删除 Cookie、配置与记录", "value": "purge"}
+        ]
+      }
+    ]
+  }
+]

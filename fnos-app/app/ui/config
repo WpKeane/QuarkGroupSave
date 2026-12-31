@@ -1,0 +1,16 @@
+{
+    ".url": {
+        "com.quarkgroupsave.app.main": {
+            "title": "夸克快存",
+            "icon": "images/icon_{0}.png",
+            "type": "iframe",
+            "protocol": "http",
+            "port": "",
+            "url": "/app/com-quarkgroupsave-app",
+            "allUsers": false,
+            "gatewaySocket": "quarkgroupsave.sock",
+            "gatewayPrefix": "/app/com-quarkgroupsave-app",
+            "control": {"accessPerm": "readonly"}
+        }
+    }
+}
