@@ -1,0 +1,2331 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1f5f4">
+<title>夸克快存</title>
+<script>
+/* 首屏防闪：必须位于 CSS 之前；读 localStorage['quarkgroupsave_theme'] 预设 data-theme（见 UI 框架规范 §8.3） */
+(function () {
+  window.__UI_BASE__ = '__PREFIX__/ui/';
+  try {
+    var p = JSON.parse(localStorage.getItem('quarkgroupsave_theme') || '{}');
+    var token = function (v) {
+      v = String(v == null ? '' : v).trim().toLowerCase();
+      return v === 'dark' || v === '20' ? 'dark' : (v === 'light' || v === '10' ? 'light' : '');
+    };
+    var hint = '';
+    try {
+      var b = document.body, r = document.documentElement;
+      hint = token(b && b.getAttribute && b.getAttribute('theme-mode')) ||
+        token(r && r.getAttribute && r.getAttribute('theme-mode'));
+      var w = window;
+      for (var i = 0; i < 4 && !hint && w.parent && w.parent !== w; i++) {
+        w = w.parent;
+        var d = w.document;
+        if (!d) continue;
+        hint = token(d.body && d.body.getAttribute && d.body.getAttribute('theme-mode')) ||
+          token(d.documentElement && d.documentElement.getAttribute && d.documentElement.getAttribute('theme-mode'));
+        if (!hint && d.documentElement && d.documentElement.classList) {
+          if (d.documentElement.classList.contains('dark')) hint = 'dark';
+          else if (d.documentElement.classList.contains('light')) hint = 'light';
+        }
+      }
+      if (!hint) hint = token(localStorage.getItem('os-theme-mode')) || token(localStorage.getItem('fnos-theme-mode'));
+    } catch (e) {}
+    var fnApp = /FNAppType\/|FNOS\//i.test(navigator.userAgent || '');
+    var detectable = !!hint || !fnApp;
+    var auto = detectable ? 'system' : 'schedule';
+    var mode = p.mode || auto;
+    if (mode !== 'light' && mode !== 'dark') mode = auto;
+    var inRange = function (from, to) {
+      var re = /^(\d{1,2}):(\d{2})$/;
+      var a = re.exec(from || '19:00'), b = re.exec(to || '07:00');
+      if (!a || !b) return false;
+      var now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+      var s = Number(a[1]) * 60 + Number(a[2]), e = Number(b[1]) * 60 + Number(b[2]);
+      return s === e ? false : (s < e ? (cur >= s && cur < e) : (cur >= s || cur < e));
+    };
+    var dark = false;
+    if (mode === 'dark') dark = true;
+    else if (mode === 'light') dark = false;
+    else if (mode === 'schedule') dark = inRange(p.from, p.to);
+    else dark = hint ? hint === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="__PREFIX__/ui/css/tokens.css">
+<link rel="stylesheet" href="__PREFIX__/ui/css/base.css">
+<link rel="stylesheet" href="__PREFIX__/ui/css/components.css">
+<link rel="stylesheet" href="__PREFIX__/ui/app.css">
+</head>
+<body>
+<div id="app">
+  <aside class="side">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg></span>
+      <span>夸克快存</span>
+    </div>
+    <nav class="nav" id="nav" aria-label="主导航">
+      <a href="#/overview" data-nav="overview" class="active"><svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>概览</span></a>
+      <a href="#/tasks" data-nav="tasks"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>任务</span><span class="nav-count" id="navTaskCount"></span></a>
+      <a href="#/resources" data-nav="resources"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 5.5v15"/></svg><span>资源</span><span class="nav-count" id="navResCount"></span></a>
+      <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24"><path d="M4 7h7M15 7h5M4 12h2M10 12h10M4 17h9M17 17h3"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></svg><span>设置</span></a>
+    </nav>
+    <div class="side-foot">版本 v__VERSION__</div>
+  </aside>
+
+  <main class="main">
+    <div id="mainNotice" class="main-notice"></div>
+    <div class="view-wrap" id="view-wrap">
+      <div class="view" id="view">
+        <!-- 概览 -->
+        <section class="pane active" id="view-overview">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>当前状态</h2>
+              <button class="btn ghost small view-refresh" type="button" title="从数据库重新加载本页数据">刷新</button>
+            </div>
+            <div class="ov-summary" id="ovStatus">加载中…</div>
+            <div class="kpis" id="ovStats"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>记录</h2>
+              <button id="refreshLogsBtn" class="btn ghost small" type="button">刷新</button>
+            </div>
+            <div class="desc-wrap">
+              <div class="hint desc-clamp" id="logDesc">任务执行记录：每次自动转存的时间、任务、资源与保存的文件名；群聊请求记录：每次请求群聊消息的时间、群聊与返回/新增条数。按保留天数自动清理，支持单条或批量删除。</div>
+              <button class="desc-more" id="logDescMore" type="button">更多</button>
+            </div>
+            <div class="seg log-tabs">
+              <button class="btn small ghost on" type="button" data-logtab="save">任务执行记录 <span id="saveLogCount"></span></button>
+              <button class="btn small ghost" type="button" data-logtab="poll">群聊请求记录 <span id="pollLogCount"></span></button>
+            </div>
+            <div id="saveLogPane">
+              <div class="log-toolbar">
+                <div class="log-filters">
+                  <select id="logTaskFilter" class="input"><option value="">全部任务</option></select>
+                  <select id="logStatusFilter" class="input">
+                    <option value="">全部状态</option>
+                    <option value="ok">已转存</option>
+                    <option value="skipped">已跳过</option>
+                    <option value="failed">失败</option>
+                  </select>
+                </div>
+                <div class="log-actions">
+                  <button id="saveLogSelectAll" class="btn ghost small" type="button">全选</button>
+                  <button id="saveLogDeleteSel" class="btn ghost small" type="button">删除选中</button>
+                  <button id="saveLogClearAll" class="btn ghost small" type="button">清空全部</button>
+                </div>
+              </div>
+              <div id="logList"><div class="empty">加载中…</div></div>
+            </div>
+            <div id="pollLogPane" style="display:none;">
+              <div class="log-toolbar">
+                <div class="log-filters">
+                  <select id="pollGroupFilter" class="input"><option value="">全部群聊</option></select>
+                </div>
+                <div class="log-actions">
+                  <button id="pollLogSelectAll" class="btn ghost small" type="button">全选</button>
+                  <button id="pollLogDeleteSel" class="btn ghost small" type="button">删除选中</button>
+                  <button id="pollLogClearAll" class="btn ghost small" type="button">清空全部</button>
+                </div>
+              </div>
+              <div id="pollLogList"><div class="empty">加载中…</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 任务 -->
+        <section class="pane" id="view-tasks">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>转存任务</h2>
+              <button class="btn ghost small view-refresh" type="button" title="从数据库重新加载本页数据">刷新</button>
+            </div>
+            <div class="hint" style="margin-top:0;">发现新资源时自动检查：用关键字匹配资源名称，转存到指定网盘目录；网盘已有同名文件（忽略后缀）则跳过。</div>
+            <div class="action-pair task-actions">
+              <button id="addTaskBtn" class="btn" type="button">+ 新建任务</button>
+              <button id="runTasksBtn" class="btn ghost" type="button" title="手动全库检查：按现有逻辑把数据库中匹配到的链接都跑一遍（定时自动触发则只检查本次新消息链接）">立即执行任务检查</button>
+            </div>
+            <div id="taskForm" class="task-form" style="display:none;">
+              <div class="sec-title" id="taskFormTitle">新建任务</div>
+              <div class="grid">
+                <div class="field">
+                  <label for="tfName">任务名称</label>
+                  <input id="tfName" class="input" type="text" placeholder="例如：个人资料备份">
+                  <div class="field-hint">留空匹配关键字时，默认以任务名称匹配资源。</div>
+                </div>
+                <div class="field">
+                  <label for="tfBaseDir">转存主目录</label>
+                  <select id="tfBaseDir" class="input"></select>
+                  <div class="field-hint">实际转存目录为主目录 / 任务名称（如 /来自：分享/项目资料）；可在「设置 → 转存主目录」添加更多。</div>
+                </div>
+              </div>
+              <div class="grid">
+                <div class="field">
+                  <label for="tfKeywords">匹配资源关键字（正则，留空按任务名称匹配）</label>
+                  <textarea id="tfKeywords" class="input" rows="3" placeholder="每行一个关键字或正则，例如：&#10;资料|文档&#10;2026"></textarea>
+                  <div class="field-hint">留空时以「任务名称」作为关键字；填写后与任务名称结合（任一命中即匹配）。</div>
+                </div>
+                <div class="field">
+                  <label for="tfPreset">重命名方案（内置常用规则，可在此基础上修改）</label>
+                  <select id="tfPreset" class="input">
+                    <option value="">不重命名（保留原文件名）</option>
+                    <option value="p1">任务名.SX.EY.ext（提取第X季第Y集）</option>
+                    <option value="p2">SX.EY.ext（去掉任务名）</option>
+                    <option value="p3">EY.ext（再去掉第几季）</option>
+                    <option value="custom">自定义（参考预置修改下方）</option>
+                  </select>
+                  <label for="tfPattern" style="margin-top:4px;">匹配正则 pattern（通常留空；需要用正则提取片段时填写）</label>
+                  <input id="tfPattern" class="input" type="text" placeholder="留空即按替换式生成新名；如需正则可填 ^(\d+)\.mp4">
+                  <label for="tfReplace" style="margin-top:4px;">替换式 replace（生成的新文件名）</label>
+                  <input id="tfReplace" class="input" type="text" placeholder="例如：{TASKNAME}.{SEASON}.{EPISODE}.{EXT}">
+                  <div class="field-hint">从原文件名提取第X季、第Y集（一位补零到两位，如第2季第7集 → S02.E07）。可用变量：{TASKNAME} 任务名、{SEASON} S02、{EPISODE} E07、{EXT} 后缀，另有 {YEAR}/{E}/{SXX}/{CHINESE}/{VER} 及 \1 捕获组。修改下方任一输入框会自动切换为「自定义」。</div>
+                </div>
+              </div>
+              <div class="type-row">
+                <div class="field">
+                  <label>转存文件类型（可多选）</label>
+                  <div class="extra-picks" id="tfFileTypes">
+                    <label class="pick-chip"><input type="checkbox" value="video"> 视频</label>
+                    <label class="pick-chip"><input type="checkbox" value="audio"> 音频</label>
+                    <label class="pick-chip"><input type="checkbox" value="image"> 图片</label>
+                    <label class="pick-chip"><input type="checkbox" value="doc"> 文档</label>
+                  </div>
+                </div>
+                <div class="field-hint">只保存所选类型常见格式的文件，其余文件直接跳过；全部不选表示不限制格式（新建默认选视频）。</div>
+              </div>
+              <label class="chk-line align-center"><input id="tfRecursive" type="checkbox"> 递归子目录（关闭则只转存第一级存在文件的目录文件）</label>
+              <label class="chk-line align-center"><input id="tfLatest" type="checkbox"> 仅转存最新编号文件（按文件名中的编号智能对比目录已有文件，只保存更大的编号；兼容不同命名规则，如已有 17 则只存 18 及以后）</label>
+              <label class="chk-line align-center"><input id="tfKeepLatest" type="checkbox"> 仅保留最新的
+                <input id="tfKeepLatestN" class="input" type="number" min="1" max="999" value="3" style="width:76px; flex:none;">
+                个文件（转存后按文件名中的编号从大到小保留，删除其余旧文件；解析不出编号的视为最旧优先删除）</label>
+              <label class="chk-line align-center"><input id="tfEnabled" type="checkbox" checked> 启用此任务</label>
+              <div class="actions">
+                <button id="tfSaveBtn" class="btn" type="button">保存任务</button>
+                <button id="tfCancelBtn" class="btn ghost" type="button">取消</button>
+              </div>
+            </div>
+            <div id="taskNotice" class="hint" style="margin-top:10px;"></div>
+            <div id="taskList" style="margin-top:10px;"></div>
+          </div>
+        </section>
+
+        <!-- 资源 -->
+        <section class="pane" id="view-resources">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="res-title">
+                <h2>资源清单</h2>
+                <span id="totalCount" class="hint"></span>
+              </div>
+              <button class="btn ghost small view-refresh" type="button" title="请求群聊最新消息入库后刷新本页">刷新</button>
+            </div>
+            <div class="cal-chips res-chips" id="groupChips"></div>
+            <div id="messages"><div class="empty">加载中…</div></div>
+          </div>
+        </section>
+
+        <!-- 设置 -->
+        <section class="pane" id="view-settings">
+          <!-- 一级：重要且常用设置 -->
+          <div class="panel">
+            <div class="panel-head account-row">
+              <div id="accountBox" class="account-box">
+                <span class="account-avatar" id="accountAvatar">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" id="accountAvatarDef"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+                  <img id="accountAvatarImg" alt="" referrerpolicy="no-referrer" style="display:none;">
+                </span>
+                <div class="account-meta">
+                  <div id="accountName" class="account-name">未配置 Cookie</div>
+                  <div id="accountHint" class="hint" style="margin-top:2px;"></div>
+                </div>
+              </div>
+              <button id="editCookieBtn" class="btn ghost small" type="button">编辑</button>
+            </div>
+          </div>
+
+          <div class="panel sub-collapse">
+            <div class="collapse-head" data-sub-collapse="saveRoots" role="button" tabindex="0" aria-expanded="false">
+              <div class="ch-info"><h2>转存主目录</h2><span class="ch-sum" id="sumSaveRoots"></span></div>
+              <span class="ch-right"><span class="ch-chev"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></span>
+            </div>
+            <div class="ch-body" id="sub-saveRoots" hidden>
+              <div class="hint" style="margin-top:0;">任务转存时自动在所选主目录下按任务名称建立子目录（如 /来自：分享/项目资料）。在此配置好主目录后，创建任务直接选择即可。</div>
+              <div id="saveRootList" class="root-list"></div>
+              <div class="kw-row" style="margin-top:10px;">
+                <div class="inline-form" style="flex:1; min-width:0;">
+                  <input id="saveRootInput" class="input" type="text" placeholder="网盘目录路径，如 /来自：分享">
+                  <button id="pickRootFolderBtn" class="btn ghost" type="button">选择</button>
+                </div>
+                <button id="saveRootAddBtn" class="btn" type="button">添加</button>
+              </div>
+              <div id="saveRootNotice" class="hint" style="margin-top:6px;"></div>
+            </div>
+          </div>
+
+          <div class="panel sub-collapse">
+            <div class="collapse-head" data-sub-collapse="groups" role="button" tabindex="0" aria-expanded="false">
+              <div class="ch-info"><h2>群聊（从账号获取后勾选）</h2><span class="ch-sum" id="sumGroups"></span></div>
+              <span class="ch-right"><span class="ch-chev"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></span>
+            </div>
+            <div class="ch-body" id="sub-groups" hidden>
+              <div class="hint" style="margin-top:0;">点「获取账号群聊」拉取账号下的会话，勾选要拉取的群；所有已选群统一按下方「定时请求计划」在设定时间点请求。</div>
+              <div class="conv-toolbar">
+                <button id="discoverBtn" class="btn small" type="button">获取账号群聊</button>
+                <input id="convSearch" class="input" type="text" placeholder="搜索群名 / 群ID">
+              </div>
+              <div id="convList" class="conv-list"></div>
+              <div id="convEmpty" class="conv-none" style="display:none;">尚未获取群聊列表</div>
+              <div class="save-row"><button id="saveGroupsBtn" class="btn" type="button">保存群聊</button></div>
+            </div>
+          </div>
+
+          <div class="panel sub-collapse">
+            <div class="collapse-head" data-sub-collapse="keywords" role="button" tabindex="0" aria-expanded="false">
+              <div class="ch-info"><h2>关键字过滤（正则）</h2><span class="ch-sum" id="sumKeywords"></span></div>
+              <span class="ch-right"><span class="ch-chev"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></span>
+            </div>
+            <div class="ch-body" id="sub-keywords" hidden>
+              <div class="field">
+                <label>只保留资源名称命中任一关键字的资源</label>
+                <div class="kw-row">
+                  <div class="kw-box" id="kwBox">
+                    <input id="keywordInput" class="kw-input" type="text" placeholder="输入关键字或正则，回车或点「添加」">
+                  </div>
+                  <button id="keywordAddBtn" class="btn" type="button">添加</button>
+                </div>
+                <textarea id="keywords" style="display:none;"></textarea>
+                <div class="hint">留空则不过滤，展示全部资源；支持正则（忽略大小写），可一次输入多个（换行或逗号分隔）。点标签 × 删除，未命中任何关键字的资源会被过滤掉。</div>
+              </div>
+              <div class="save-row"><button id="saveKeywordsBtn" class="btn" type="button">保存关键字</button></div>
+            </div>
+          </div>
+
+          <div class="panel sub-collapse">
+            <div class="collapse-head" data-sub-collapse="schedule" role="button" tabindex="0" aria-expanded="false">
+              <div class="ch-info"><h2>定时请求计划</h2><span class="ch-sum" id="sumSchedule"></span></div>
+              <span class="ch-right"><span class="ch-chev"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></span>
+            </div>
+            <div class="ch-body" id="sub-schedule" hidden>
+              <div class="hint" style="margin-top:0;">仅在设定的日期与时间点自动请求全部群聊，其余时间不请求；资源页手动「刷新」不受此限制，随时可请求。</div>
+              <div class="sched-block">
+                <div class="sched-head">
+                  <span class="sched-label">星期</span>
+                  <button type="button" class="sched-quick" id="schedEveryDayBtn">每天（全不选）</button>
+                </div>
+                <div class="sched-weekdays" id="schedWeekdays">
+                  <button type="button" class="sched-btn" data-w="0">周一</button>
+                  <button type="button" class="sched-btn" data-w="1">周二</button>
+                  <button type="button" class="sched-btn" data-w="2">周三</button>
+                  <button type="button" class="sched-btn" data-w="3">周四</button>
+                  <button type="button" class="sched-btn" data-w="4">周五</button>
+                  <button type="button" class="sched-btn" data-w="5">周六</button>
+                  <button type="button" class="sched-btn" data-w="6">周日</button>
+                </div>
+              </div>
+              <div class="sched-block">
+                <span class="sched-label">时间点</span>
+                <div class="kw-row">
+                  <div class="kw-box" id="schedTimeBox">
+                    <input id="schedTimeInput" class="kw-input" type="time" style="max-width:150px;" aria-label="请求时间点">
+                  </div>
+                  <button type="button" class="btn" id="schedTimeAddBtn">添加</button>
+                </div>
+                <div class="hint" style="margin-top:6px;">可添加任意「几点几分」，如 06:00、07:30、18:15；点标签 × 删除，留空则不自动请求。</div>
+                <button type="button" class="sched-quick sched-common" id="schedCommonBtn">选用常用时段 06:00 / 07:00 / 08:00 / 18:00 / 19:00 / 20:00</button>
+              </div>
+              <textarea id="schedPoints" style="display:none;"></textarea>
+              <div class="hint" id="schedNextHint">仅在设定的日期与时间点请求群聊，其余时间不请求。</div>
+              <div class="save-row"><button id="saveScheduleBtn" class="btn" type="button">保存定时计划</button></div>
+            </div>
+          </div>
+
+
+          <!-- 二级：不常修改设置，折叠收起 -->
+          <div class="panel sub-collapse">
+            <div class="collapse-head" data-sub-collapse="advanced" role="button" tabindex="0" aria-expanded="false">
+              <div class="ch-info"><h2>高级设置</h2><span class="ch-sum">消息保留与拉取 · 配置导入与导出</span></div>
+              <span class="ch-right"><span class="ch-chev"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></span>
+            </div>
+            <div class="ch-body" id="sub-advanced" hidden>
+              <div class="sub-block">
+                <h3>消息保留与拉取</h3>
+                <div class="grid">
+                  <div class="field">
+                    <label for="retentionDays">消息保留天数（过期自动清理，1~3650 天）</label>
+                    <div class="inline-nums">
+                      <input id="retentionDays" class="input" type="number" min="1" max="3650" step="1" value="30">
+                      <span class="muted" style="font-size:13px;">天</span>
+                    </div>
+                    <div class="hint">仅保留最近 N 天消息，历史自动删除；群聊请求回来的消息若超出该时间范围也不会入库。保存后立即清理一次，之后每小时清理。</div>
+                  </div>
+                  <div class="field">
+                    <label for="size">基准拉取条数（默认 50，缺口时自动扩大）</label>
+                    <div class="inline-nums">
+                      <input id="size" class="input" type="number" min="1" max="100" value="50" readonly>
+                    </div>
+                    <div class="hint">接口无分页，若上次最新消息已掉出返回窗口（消息有丢失），会自动翻倍扩大请求条数补回（上限 500 条），空闲后回落至基准值。</div>
+                  </div>
+                </div>
+                <div class="save-row"><button id="saveRetentionBtn" class="btn" type="button">保存消息保留设置</button></div>
+              </div>
+              <div class="sub-block">
+                <h3>配置导入与导出</h3>
+                <div class="hint" style="margin-top:0;">导出包含 Cookie、群聊、任务、关键字、定时计划及全部消息与执行记录的完整备份（JSON）；导入可恢复配置并合并记录，适合换机、改应用名或重装后恢复数据。备份文件含登录态，请妥善保管。</div>
+                <div class="action-pair" style="margin-top:10px;">
+                  <button id="exportBtn" class="btn" type="button">导出备份</button>
+                  <button id="importBtn" class="btn ghost" type="button">导入备份</button>
+                  <input id="importFile" type="file" accept=".json,application/json" style="display:none;">
+                </div>
+                <label class="chk-line align-center import-replace">
+                  <input id="importReplace" type="checkbox"> 覆盖已有记录（清空旧记录后完全按备份还原）
+                </label>
+                <div class="hint" style="margin-top:6px;">默认按主键合并记录（保留现有、补入缺失）。</div>
+                <div id="importNotice" class="hint" style="margin-top:6px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel sub-collapse">
+            <div class="collapse-head" data-sub-collapse="maintenance" role="button" tabindex="0" aria-expanded="false">
+              <div class="ch-info"><h2>数据维护与说明</h2><span class="ch-sum">清理消息记录 · 状态与记录 · 使用声明</span></div>
+              <span class="ch-right"><span class="ch-chev"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></span>
+            </div>
+            <div class="ch-body" id="sub-maintenance" hidden>
+              <div class="sub-block">
+                <h3>清理数据库消息记录</h3>
+                <div class="hint" style="margin-top:0;">按时间手动清理已入库的群聊消息（下方按钮为要保留的范围）；仅清理消息记录，不影响 Cookie、群聊、任务配置、去重记录与执行记录。</div>
+                <div class="clean-grid">
+                  <button class="btn danger small msg-clean-btn" type="button" data-days="0" data-label="清理所有">全部清空</button>
+                  <button class="btn ghost small msg-clean-btn" type="button" data-days="1" data-label="仅保留当天">当天</button>
+                  <button class="btn ghost small msg-clean-btn" type="button" data-days="3" data-label="保留 3 天">3 天</button>
+                  <button class="btn ghost small msg-clean-btn" type="button" data-days="7" data-label="保留 7 天">7 天</button>
+                  <button class="btn ghost small msg-clean-btn" type="button" data-days="30" data-label="保留 30 天">30 天</button>
+                </div>
+                <div class="clean-custom">
+                  <label for="msgCleanupDays">自定义保留天数（0 为全部清空）</label>
+                  <div class="inline-form">
+                    <input id="msgCleanupDays" class="input" type="number" min="0" max="3650" step="1" value="3">
+                    <button id="msgCleanupCustomBtn" class="btn ghost" type="button">按天数清理</button>
+                  </div>
+                </div>
+                <div id="msgCleanupNotice" class="hint" style="margin-top:8px;"></div>
+              </div>
+              <div class="sub-block">
+                <h3>状态与记录</h3>
+                <div class="hint" style="margin-top:0;">资源页的「已转存 / 已跳过」来自本机去重记录，任务页的「最近检查 / 错误提示」为内存运行统计，两类记录页数据保存在本机数据库。重置不影响 Cookie、群聊与任务配置，也不会删除已拉取的消息。</div>
+                <div class="action-grid">
+                  <button id="resetRecordsBtn" class="btn ghost small" type="button">重置资源转存状态</button>
+                  <button id="resetTaskStatsBtn" class="btn ghost small" type="button">重置任务运行统计</button>
+                  <button id="clearSaveLogsBtn" class="btn ghost small" type="button">清空执行记录</button>
+                  <button id="clearPollLogsBtn" class="btn ghost small" type="button">清空群聊请求记录</button>
+                  <button id="resetAllStateBtn" class="btn danger small reset-all" type="button">重置全部状态与记录</button>
+                </div>
+                <div id="resetNotice" class="hint" style="margin-top:8px;"></div>
+              </div>
+              <div class="sub-block">
+                <h3>使用声明</h3>
+                <div class="hint" style="margin-top:0;">本应用仅用于用户本人夸克账号与本人群聊内的个人文件备份与整理，不提供、不索引、不分发任何第三方内容。使用者须自行确保对转存内容拥有合法权利，并自行评估使用 Cookie 与第三方接口可能带来的账号风险；由此产生的责任由使用者自行承担。Cookie 等同本人账号登录态，仅保存在本机应用数据目录，不会写入日志或上传。</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel sub-collapse">
+            <div class="collapse-head" data-sub-collapse="appearance" role="button" tabindex="0" aria-expanded="false">
+              <div class="ch-info"><h2>外观</h2><span class="ch-sum" id="sumAppearance">跟随系统</span></div>
+              <span class="ch-right"><span class="ch-chev"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></span>
+            </div>
+            <div class="ch-body" id="sub-appearance" hidden>
+              <div class="theme-tabs" role="tablist" aria-label="外观模式">
+                <button type="button" class="theme-tab" role="tab" data-mode="light">白天</button>
+                <button type="button" class="theme-tab" role="tab" data-mode="dark">黑夜</button>
+                <button type="button" class="theme-tab on" role="tab" data-mode="auto" id="themeAutoTab" aria-selected="true">定时切换</button>
+              </div>
+              <div class="theme-range-row" id="themeRangeRow" hidden>
+                <div class="theme-range-info"><span class="theme-range-label">夜间时段</span><strong class="theme-range-val" id="themeRangeVal">19:00 – 次日 07:00</strong></div>
+                <button type="button" class="btn small ghost" id="themeRangeEdit">编辑</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel sub-collapse help-entry" id="helpEntry" role="link" tabindex="0" aria-label="打开使用帮助">
+            <div class="collapse-head">
+              <div class="ch-info"><h2>使用帮助</h2><span class="ch-sum">功能介绍与转存使用步骤</span></div>
+              <span class="ch-right"><span class="ch-chev" aria-hidden="true"><svg class="ch-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></span></span>
+            </div>
+          </div>
+
+          <div class="version-foot">夸克快存 v__VERSION__ · <a href="https://github.com/WpKeane/QuarkGroupSave" target="_blank" rel="noopener noreferrer" style="color:var(--brand);text-decoration:underline;text-underline-offset:2px;">开源地址</a></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<nav class="tabbar" aria-label="底部导航">
+  <a href="#/overview" data-nav="overview" class="active"><svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>概览</span></a>
+  <a href="#/tasks" data-nav="tasks"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>任务</span></a>
+  <a href="#/resources" data-nav="resources"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 5.5v15"/></svg><span>资源</span></a>
+  <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24"><path d="M4 7h7M15 7h5M4 12h2M10 12h10M4 17h9M17 17h3"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></svg><span>设置</span></a>
+</nav>
+
+<div id="folderPicker">
+  <div class="picker-sheet">
+    <div class="sheet-head">
+      <button id="pickerCloseBtn" class="btn ghost small" type="button">← 返回</button>
+      <h2>选择网盘目录</h2>
+    </div>
+    <div class="picker-path" id="pickerPath">/</div>
+    <div class="actions" style="margin-top:0; margin-bottom:10px;">
+      <button id="pickerUpBtn" class="btn ghost small" type="button">↑ 上级</button>
+      <button id="pickerRootBtn" class="btn ghost small" type="button">根目录</button>
+      <span class="spacer"></span>
+      <button id="pickerSelectBtn" class="btn small" type="button">选择此目录</button>
+    </div>
+    <div class="picker-list" id="pickerList"></div>
+    <div id="pickerEmpty" class="conv-none" style="display:none;">此目录暂无子目录</div>
+    <div class="picker-mkdir">
+      <input id="pickerNewName" class="input" type="text" placeholder="新建子目录名称">
+      <button id="pickerMkdirBtn" class="btn ghost small" type="button">+ 新建目录</button>
+    </div>
+    <div id="pickerNotice" class="hint" style="margin-top:8px;"></div>
+  </div>
+</div>
+
+<div id="unifyModal">
+  <div class="picker-sheet" style="max-width:660px;">
+    <div class="sheet-head">
+      <button id="unifyCloseBtn" class="btn ghost small" type="button">← 关闭</button>
+      <h2 id="unifyTitle">统一命名 · 预览确认</h2>
+    </div>
+    <div class="picker-path" id="unifyPath"></div>
+    <div id="unifyBody"></div>
+    <div class="actions" id="unifyFooter" style="margin-top:14px;">
+      <button id="unifyExecBtn" class="btn" type="button" disabled>确认执行</button>
+      <button id="unifyCancelBtn" class="btn ghost" type="button">取消</button>
+      <span id="unifyNotice" class="hint" style="margin-top:0;"></span>
+    </div>
+  </div>
+</div>
+
+<div class="auth-gate" id="authGate" hidden>
+  <div class="panel auth-gate-card">
+    <h2>无访问权限</h2>
+    <p id="authGateMsg">仅飞牛 NAS 管理员可访问夸克快存。请使用管理员账号登录飞牛后重新打开本应用。</p>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="modal-root"></div>
+
+<script src="__PREFIX__/ui/ui.js"></script>
+<script>
+(function () {
+function api(path) {
+  let p = location.pathname.replace(/\/+$/, '');
+  if (p === '__PREFIX__') p = '__PREFIX__/';
+  else p = p.slice(0, p.lastIndexOf('/') + 1);
+  return new URL(path.replace(/^\//, ''), location.origin + p).toString();
+}
+const $ = id => document.getElementById(id);
+// ---- 壳式布局滚动检测：内容不溢出时禁止 .view-wrap 滚动，避免「一屏放得下还能滑 1~2px」----
+function syncViewScroll() {
+  const wrap = document.querySelector('.view-wrap');
+  if (!wrap) return;
+  wrap.classList.toggle('can-scroll', wrap.scrollHeight - wrap.clientHeight > 1);
+}
+let viewScrollRaf = 0;
+function scheduleViewScrollSync() {
+  if (typeof requestAnimationFrame !== 'function') { syncViewScroll(); return; }
+  if (viewScrollRaf) return;
+  viewScrollRaf = requestAnimationFrame(() => {
+    viewScrollRaf = 0;
+    syncViewScroll();
+    applyMiddleEllipsis(document.querySelectorAll('.log-res, .log-link, .res-name'));
+  });
+}
+window.addEventListener('resize', scheduleViewScrollSync);
+if (typeof ResizeObserver === 'function') {
+  const ro = new ResizeObserver(scheduleViewScrollSync);
+  const viewEl = document.getElementById('view');
+  if (viewEl) ro.observe(viewEl);
+  const wrapEl = document.getElementById('view-wrap');
+  if (wrapEl) ro.observe(wrapEl);
+}
+let currentView = 'overview';
+let activeGroup = '';
+let cfgLoaded = false;
+let savedGroups = [];    // 已保存的群（保存/加载后同步）
+let discovered = [];     // 本次从账号获取到的会话
+let convSearchText = '';
+let tasks = [];          // 自动转存任务
+let taskRecords = [];    // 转存记录（url -> status）
+let saveRoots = ['/来自：分享'];  // 可用转存主目录
+let editingTaskId = null;
+let taskFormMode = null; // null / 'create' / 'edit'
+let cfgStatus = null;    // 最近一次状态（含任务执行统计）
+let resourceTotal = 0;   // 全部资源数（概览用）
+let pollLogs = [];       // 群聊消息请求记录
+let logTab = 'save';     // 当前记录标签：save / poll
+let selectedSaveLogs = new Set();
+let selectedPollLogs = new Set();
+let expandedLogFiles = new Set();   // 执行记录中展开完整文件名列表的记录 id
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// 单行居中省略：保留首尾文字，中间以 … 代替；容器宽度变化时按原始全名重算
+let ellipsisCtx = null;
+function measureTextWidth(text, font) {
+  if (!ellipsisCtx) ellipsisCtx = document.createElement('canvas').getContext('2d');
+  ellipsisCtx.font = font;
+  return ellipsisCtx.measureText(text).width;
+}
+function applyMiddleEllipsis(nodes) {
+  const ELL = '…';
+  nodes.forEach(el => {
+    if (!el) return;
+    const full = el.dataset.fullText != null ? el.dataset.fullText : el.textContent;
+    el.dataset.fullText = full;
+    if (!full) return;
+    const avail = el.clientWidth;
+    if (!avail) return; // 元素隐藏时跳过，显示后再重算
+    const cs = getComputedStyle(el);
+    const font = cs.font || (cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily);
+    const budget = avail - 2 - measureTextWidth(ELL, font);
+    if (measureTextWidth(full, font) <= budget) {
+      if (el.textContent !== full) el.textContent = full;
+      return;
+    }
+    if (budget <= 0) return;
+    const half = Math.ceil(full.length / 2);
+    // 头尾大致均分预算，各自取可容纳的最长前缀/后缀
+    let headLen = 0, lo = 0, hi = half;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (measureTextWidth(full.slice(0, mid), font) <= budget / 2) { headLen = mid; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    let headW = measureTextWidth(full.slice(0, headLen), font);
+    let tailLen = 0; lo = 0; hi = Math.min(full.length - headLen, half);
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (measureTextWidth(full.slice(full.length - mid), font) <= budget - headW) { tailLen = mid; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    let used = headW + measureTextWidth(full.slice(full.length - tailLen), font);
+    // 尾部的剩余宽度回填给头部，尽量利用一行的空间
+    while (headLen + tailLen < full.length) {
+      const add = measureTextWidth(full[headLen], font);
+      if (used + add > budget) break;
+      headLen++; used += add;
+    }
+    const out = full.slice(0, headLen) + ELL + (tailLen ? full.slice(full.length - tailLen) : '');
+    if (el.textContent !== out) el.textContent = out;
+  });
+}
+function linkify(s) {
+  return esc(s).replace(/(https?:\/\/[^\s<>"']+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+function fmt(ms) {
+  if (!ms) return '-';
+  const d = new Date(Number(ms) > 1e12 ? Number(ms) : Number(ms) * 1000);
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+// 友好时间：今天/昨天显示相对日期，其余显示具体日期；showWeekday 为 true 时附带周几
+function fmtRel(ms, showWeekday) {
+  if (!ms) return '-';
+  const raw = Number(ms);
+  const d = new Date(raw > 1e12 ? raw : raw * 1000);
+  const p = n => String(n).padStart(2, '0');
+  const now = new Date();
+  const dayStart = dt => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+  const diffDays = Math.round((dayStart(now) - dayStart(d)) / 86400000);
+  const time = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  const wk = showWeekday ? ' ' + WEEKDAYS[d.getDay()] : '';
+  if (diffDays === 0) return '今天' + wk + ' ' + time;
+  if (diffDays === 1) return '昨天' + wk + ' ' + time;
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + wk + ' ' + time;
+}
+function notice(text, ok) {
+  const n = $('mainNotice'); n.textContent = text; n.className = 'main-notice ' + (ok ? 'ok' : 'err');
+}
+// 刷新 / 批量操作的简短提示，用全局轻提示展示
+function viewFlash(view, text, ok) {
+  toast(text, ok ? '' : 'err');
+}
+// ---- 定时请求计划（每天/每周指定几点几分）----
+const SCHED_COMMON_POINTS = ['06:00', '07:00', '08:00', '18:00', '19:00', '20:00'];
+const SCHED_DEFAULT = { weekdays: [], points: SCHED_COMMON_POINTS.slice() };
+let schedPoints = [];
+function normTimePoint(v) {
+  const m = String(v || '').trim().match(/^(\d{1,2})(?::(\d{1,2}))?(?::\d{1,2})?$/);
+  if (!m) return '';
+  const h = Number(m[1]), min = Number(m[2] || 0);
+  if (h > 23 || min > 59) return '';
+  return String(h).padStart(2, '0') + ':' + String(min).padStart(2, '0');
+}
+function renderSchedPoints() {
+  const box = $('schedTimeBox');
+  box.querySelectorAll('.kw-tag').forEach(el => el.remove());
+  schedPoints.forEach((p, i) => {
+    const tag = document.createElement('span');
+    tag.className = 'kw-tag';
+    tag.innerHTML = esc(p) + ' <button type="button" class="kw-x" title="删除" data-i="' + i + '">×</button>';
+    tag.querySelector('.kw-x').onclick = (e) => {
+      e.stopPropagation();
+      schedPoints.splice(i, 1);
+      renderSchedPoints();
+    };
+    box.insertBefore(tag, $('schedTimeInput'));
+  });
+  $('schedPoints').value = schedPoints.join('\n');
+}
+function addSchedPoints(raw) {
+  const parts = String(raw || '').split(/[\n\r,，;；、\s]+/).filter(Boolean);
+  let changed = false;
+  for (const part of parts) {
+    const p = normTimePoint(part);
+    if (p && !schedPoints.includes(p)) { schedPoints.push(p); changed = true; }
+  }
+  schedPoints.sort();
+  if (changed) renderSchedPoints();
+}
+function initScheduleUI() {
+  $('schedWeekdays').querySelectorAll('.sched-btn').forEach(b => {
+    b.onclick = () => { b.classList.toggle('on'); updateSettingSummaries(); };
+  });
+  $('schedEveryDayBtn').onclick = () => {
+    $('schedWeekdays').querySelectorAll('.sched-btn').forEach(b => b.classList.remove('on'));
+    updateSettingSummaries();
+  };
+  $('schedCommonBtn').onclick = () => { schedPoints = SCHED_COMMON_POINTS.slice(); renderSchedPoints(); };
+  $('schedTimeAddBtn').onclick = () => {
+    addSchedPoints($('schedTimeInput').value);
+    $('schedTimeInput').value = '';
+    $('schedTimeInput').focus();
+  };
+  $('schedTimeInput').onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('schedTimeAddBtn').click(); }
+  };
+  $('schedTimeBox').onclick = () => $('schedTimeInput').focus();
+}
+function setScheduleUI(s) {
+  s = s || SCHED_DEFAULT;
+  $('schedWeekdays').querySelectorAll('.sched-btn').forEach(b =>
+    b.classList.toggle('on', (s.weekdays || []).includes(Number(b.dataset.w))));
+  schedPoints = [];
+  if (Array.isArray(s.points)) addSchedPoints(s.points.join('\n'));
+  else if (Array.isArray(s.hours)) addSchedPoints(s.hours.map(h => String(h).padStart(2, '0') + ':' + String(s.minute || 0).padStart(2, '0')));
+  else renderSchedPoints();
+}
+function readSchedule() {
+  const weekdays = Array.from($('schedWeekdays').querySelectorAll('.sched-btn.on')).map(b => Number(b.dataset.w));
+  // 未点「添加」但输入框里已有时间时一并纳入
+  if ($('schedTimeInput').value) addSchedPoints($('schedTimeInput').value);
+  const points = schedPoints.slice().sort();
+  if (!points.length) throw new Error('请至少添加一个请求时间点（几点几分）');
+  return { weekdays, points };
+}
+
+const VIEW_NAMES = ['overview', 'tasks', 'resources', 'settings'];
+function viewFromHash() {
+  const raw = String(location.hash || '').replace(/^#\/?/, '').split('?')[0];
+  return VIEW_NAMES.includes(raw) ? raw : 'overview';
+}
+function applyActiveView(name) {
+  currentView = name;
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === name));
+  document.querySelectorAll('.pane').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  const wrap = document.querySelector('.view-wrap');
+  if (wrap) wrap.scrollTop = 0;
+  syncViewScroll();
+  scheduleViewScrollSync();
+}
+function switchView(name) {
+  if (!VIEW_NAMES.includes(name)) name = 'overview';
+  applyActiveView(name);
+  if (name === 'overview') { loadConfig().catch(()=>{}); loadTasks().catch(()=>{}); loadLogs().catch(()=>{}); loadResourceTotal().catch(()=>{}); }
+  else if (name === 'tasks') { loadTasks().catch(()=>{}); loadConfig().catch(()=>{}); }
+  else if (name === 'resources') { loadConfig().catch(()=>{}); loadMessages().catch(()=>{}); }
+  else if (name === 'settings') { loadConfig().catch(()=>{}); }
+}
+window.addEventListener('hashchange', () => switchView(viewFromHash()));
+
+function showAuthGate(msg) {
+  const g = $('authGate');
+  if (!g) return;
+  if (msg) $('authGateMsg').textContent = msg + '（请使用管理员账号登录飞牛后重新打开）';
+  g.hidden = false;
+}
+async function readJson(r) {
+  if (!r.ok) {
+    let msg = '网关无响应或超时（HTTP ' + r.status + '），请稍后重试';
+    try { const d = await r.json(); msg = d.error || d.reason || msg; } catch (_) {}
+    if (r.status === 403) showAuthGate(msg);
+    throw new Error(msg);
+  }
+  try { return await r.json(); }
+  catch (_) { throw new Error('网关返回异常响应（可能超时），请稍后重试'); }
+}
+
+async function refreshCurrentView() {
+  try {
+    if (currentView === 'overview') {
+      await Promise.all([loadConfig(), loadTasks(), loadLogs(), loadResourceTotal()]);
+    } else if (currentView === 'tasks') {
+      await Promise.all([loadTasks(), loadLogs()]);
+    } else if (currentView === 'resources') {
+      // 资源页刷新：先请求群聊最新消息入库，再从数据库重新加载
+      const d = await readJson(await fetch(api('api/refresh'), { method: 'POST' }));
+      await Promise.all([loadConfig(), loadMessages(), loadResourceTotal(), loadTasks()]);
+      const tip = d.ok
+        ? ('已刷新，新增 ' + d.added + ' 条' + (d.tasks === '后台检查中' ? '，任务检查后台进行中' : ''))
+        : (d.reason || '拉取失败');
+      viewFlash(currentView, tip, !!d.ok);
+      return;
+    } else if (currentView === 'settings') {
+      cfgLoaded = false;
+      await loadConfig();
+    }
+    viewFlash(currentView, '已刷新', true);
+  } catch (e) { viewFlash(currentView, '刷新失败：' + e, false); }
+}
+document.querySelectorAll('.view-refresh').forEach(b => b.onclick = () => {
+  b.disabled = true;
+  refreshCurrentView().finally(() => { b.disabled = false; });
+});
+
+function mergeRows() {
+  const map = new Map();
+  for (const g of savedGroups) {
+    const id = String(g.id);
+    map.set(id, {id, type: g.type || 2, name: g.name || '', checked: true});
+  }
+  for (const c of discovered) {
+    const id = String(c.id);
+    if (!map.has(id)) {
+      map.set(id, {id, type: c.type || 2, name: c.name || '', checked: false});
+    } else if (!map.get(id).name && c.name) {
+      map.get(id).name = c.name;
+    }
+  }
+  return [...map.values()];
+}
+
+function renderConvList() {
+  const rows = mergeRows();
+  const kw = convSearchText.trim().toLowerCase();
+  const shown = rows.filter(r => !kw || (r.name || '').toLowerCase().includes(kw) || r.id.toLowerCase().includes(kw));
+  $('convEmpty').style.display = discovered.length ? 'none' : 'block';
+  if (!shown.length) {
+    $('convList').innerHTML = rows.length ? '<div class="conv-none">没有匹配的群</div>' : '';
+    return;
+  }
+  $('convList').innerHTML = shown.map(r => {
+    const label = r.name || ('群 ' + r.id);
+    return '<div class="conv-row">' +
+      '<label class="conv-main"><input type="checkbox" class="conv-check" data-id="' + esc(r.id) + '" data-type="' + esc(r.type) + '" data-name="' + esc(r.name) + '"' + (r.checked ? ' checked' : '') + '>' +
+      '<span class="conv-name">' + esc(label) + '</span>' +
+      '<span class="conv-id">' + esc(r.id) + '</span></label>' +
+      '</div>';
+  }).join('');
+  document.querySelectorAll('#convList .conv-check').forEach(cb => {
+    cb.onchange = () => {
+      const id = cb.dataset.id;
+      if (cb.checked) {
+        if (!savedGroups.some(g => String(g.id) === id)) {
+          savedGroups.push({id, type: Number(cb.dataset.type) || 2, name: cb.dataset.name || ''});
+        }
+      } else {
+        savedGroups = savedGroups.filter(g => String(g.id) !== id);
+      }
+      updateSettingSummaries();
+    };
+  });
+}
+
+function collectGroups() {
+  // 以 savedGroups 为底，叠加当前可见行的勾选，避免搜索过滤时漏掉已选的群
+  const dom = new Map();
+  document.querySelectorAll('#convList .conv-row').forEach(row => {
+    const cb = row.querySelector('.conv-check');
+    if (!cb) return;
+    dom.set(cb.dataset.id, {
+      checked: cb.checked,
+      type: Number(cb.dataset.type) || 2,
+      name: cb.dataset.name || '',
+    });
+  });
+  const out = [];
+  const handled = new Set();
+  for (const g of savedGroups) {
+    const id = String(g.id);
+    if (handled.has(id)) continue;
+    handled.add(id);
+    const d = dom.get(id);
+    if (d && !d.checked) continue;          // 可见且被取消勾选
+    out.push({
+      id,
+      type: d ? d.type : (g.type || 2),
+      name: (d && d.name) || g.name || '',
+    });
+  }
+  for (const [id, d] of dom) {
+    if (handled.has(id) || !d.checked) continue;   // 新勾选、尚未在 savedGroups 中
+    out.push({id, type: d.type, name: d.name});
+  }
+  return out;
+}
+
+// 编辑表单跟随所编辑的任务卡片；新建或无编辑时仍在列表上方
+function placeTaskForm() {
+  const form = $('taskForm'), box = $('taskList');
+  const slot = editingTaskId ? box.querySelector('.task-form-slot') : null;
+  if (slot) slot.appendChild(form);
+  else box.parentNode.insertBefore(form, box);
+  form.style.display = taskFormMode ? 'block' : 'none';
+}
+
+function renderTasks() {
+  const box = $('taskList');
+  const form = $('taskForm');
+  // 先把表单移出任务列表（含可能的 slot），避免重建 innerHTML 时销毁
+  box.parentNode.insertBefore(form, box);
+  $('navTaskCount').textContent = tasks.length ? String(tasks.length) : '';
+  if (!tasks.length) {
+    box.innerHTML = '<div class="hint" style="padding:10px 0;">暂无自动转存任务，点上方「+ 新建任务」添加。</div>';
+    placeTaskForm();
+    return;
+  }
+  // 启用的任务在前，未启用的置灰并排到后面（稳定排序）
+  const ordered = tasks.map((t, i) => ({t, i}))
+    .sort((a, b) => (a.t.enabled ? 0 : 1) - (b.t.enabled ? 0 : 1) || a.i - b.i)
+    .map(x => x.t);
+  box.innerHTML = ordered.map(t => {
+    const summary = [
+      (t.latest_only ? '仅最新编号' : ''),
+      (t.keep_latest ? '仅留最新 ' + (t.keep_latest_n || 3) + ' 个' : ''),
+      (t.file_types && t.file_types.length
+        ? t.file_types.map(x => FILE_TYPE_LABELS[x] || x).join('+') : ''),
+      (t.recursive ? '递归子目录' : ''),
+    ].filter(Boolean).join(' · ');
+    return '<div class="task-card' + (t.enabled ? '' : ' off') + '">' +
+      '<div class="task-main"><strong>' + esc(t.name) + '</strong></div>' +
+      '<div class="task-row">' +
+      (summary ? '<div class="task-sum">' + esc(summary) + '</div>' : '') +
+      '<div class="task-ops">' +
+      '<button class="btn ghost small" data-act="edit" data-id="' + esc(t.id) + '">编辑</button>' +
+      '<div class="task-more">' +
+      '<button class="task-more-btn" type="button" aria-label="更多操作" title="更多操作">⋯</button>' +
+      '<div class="task-more-menu">' +
+      '<button type="button" data-act="unify" data-id="' + esc(t.id) + '" title="按本任务命名规范统一重命名转存目录下所有文件；重名只保留一个，其余移入回收站">统一命名</button>' +
+      '<button type="button" data-act="reset" data-id="' + esc(t.id) + '" title="清除该任务的去重记录，让已处理过的资源重新检查">重置记录</button>' +
+      '<button type="button" class="danger" data-act="del" data-id="' + esc(t.id) + '">删除</button>' +
+      '</div></div></div></div></div>' +
+      (editingTaskId === t.id ? '<div class="task-form-slot"></div>' : '');
+  }).join('');
+  placeTaskForm();
+  box.querySelectorAll('.task-more-btn').forEach(b => {
+    b.onclick = e => {
+      e.stopPropagation();
+      const wrap = b.parentElement, wasOpen = wrap.classList.contains('open');
+      box.querySelectorAll('.task-more.open').forEach(w => w.classList.remove('open'));
+      if (!wasOpen) wrap.classList.add('open');
+    };
+  });
+  box.querySelectorAll('button[data-act]').forEach(b => {
+    b.onclick = () => {
+      box.querySelectorAll('.task-more.open').forEach(w => w.classList.remove('open'));
+      const id = b.dataset.id, act = b.dataset.act;
+      if (act === 'edit') openTaskForm(id);
+      else if (act === 'unify') {
+        openUnifyPreview(id);
+      }
+      else if (act === 'reset') {
+        fetch(api('api/tasks/reset'), {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({task_id: id})
+        }).then(r => r.json()).then(d => {
+          taskNotice('已清除 ' + (d.removed || 0) + ' 条去重记录，点「立即执行任务检查」重新处理', true);
+          loadTasks().catch(()=>{});
+        }).catch(e => taskNotice(String(e), false));
+      }
+      else if (act === 'del') {
+        const t = tasks.find(x => x.id === id);
+        if (!confirm('确定删除任务「' + (t ? t.name : '') + '」吗？此操作不可恢复。')) return;
+        tasks = tasks.filter(x => x.id !== id);
+        saveTasks();
+      }
+    };
+  });
+}
+
+// 内置重命名方案：pattern / replace 与后端 RenameTemplate 规则一致
+const RENAME_PRESETS = {
+  '':    {pattern:'', replace:''},
+  'p1':  {pattern:'', replace:'{TASKNAME}.{SEASON}.{EPISODE}.{EXT}'},
+  'p2':  {pattern:'', replace:'{SEASON}.{EPISODE}.{EXT}'},
+  'p3':  {pattern:'', replace:'{EPISODE}.{EXT}'},
+};
+function presetKeyOf(pattern, replace) {
+  for (const [k, v] of Object.entries(RENAME_PRESETS)) {
+    if (v.pattern === (pattern || '') && v.replace === (replace || '')) return k;
+  }
+  return 'custom';
+}
+function applyPreset(key) {
+  const v = RENAME_PRESETS[key];
+  if (!v) return;  // custom：保留当前输入
+  $('tfPattern').value = v.pattern;
+  $('tfReplace').value = v.replace;
+}
+const FILE_TYPE_LABELS = {video: '视频', audio: '音频', image: '图片', doc: '文档'};
+function getSelectedFileTypes() {
+  return Array.from(document.querySelectorAll('#tfFileTypes input:checked')).map(c => c.value);
+}
+function setSelectedFileTypes(types) {
+  const set = new Set(types || []);
+  document.querySelectorAll('#tfFileTypes input').forEach(c => {
+    c.checked = set.has(c.value);
+    c.closest('.pick-chip').classList.toggle('on', c.checked);
+  });
+}
+document.querySelectorAll('#tfFileTypes input').forEach(c => {
+  c.onchange = () => c.closest('.pick-chip').classList.toggle('on', c.checked);
+});
+
+function normPath(p) {
+  let s = String(p || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/');
+  if (!s.startsWith('/')) s = '/' + s;
+  return s.replace(/\/+$/, '') || '/';
+}
+function inferBaseDir(t) {
+  if (t && t.base_dir) return t.base_dir;
+  const sp = normPath(t && t.savepath);
+  let best = saveRoots[0] || '/来自：分享';
+  for (const r of saveRoots) {
+    if (sp === r || sp.startsWith(r + '/')) {
+      if (r.length > best.length) best = r;
+    }
+  }
+  return best;
+}
+function fillBaseDirSelect(selected) {
+  const sel = $('tfBaseDir');
+  const val = selected || saveRoots[0] || '/来自：分享';
+  sel.innerHTML = saveRoots.map(r =>
+    '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('');
+  sel.value = Array.from(sel.options).some(o => o.value === val) ? val : (saveRoots[0] || '');
+}
+
+function openTaskForm(id) {
+  editingTaskId = id || null;
+  taskFormMode = id ? 'edit' : 'create';
+  const t = id ? tasks.find(x => x.id === id) : null;
+  $('taskFormTitle').textContent = t ? '编辑任务' : '新建任务';
+  if (t) {
+    $('tfName').value = t.name;
+    fillBaseDirSelect(inferBaseDir(t));
+    $('tfKeywords').value = t.keywords || '';
+    $('tfPreset').value = presetKeyOf(t.pattern, t.replace);
+    $('tfPattern').value = t.pattern || '';
+    $('tfReplace').value = t.replace || '';
+    $('tfRecursive').checked = !!t.recursive;
+    $('tfLatest').checked = !!t.latest_only;
+    $('tfKeepLatest').checked = !!t.keep_latest;
+    $('tfKeepLatestN').value = t.keep_latest_n || 3;
+    setSelectedFileTypes(t.file_types || []);
+    $('tfEnabled').checked = !!t.enabled;
+  } else {
+    // 新建默认：预置1 + 仅转存最新编号 + 文件类型视频，保留数量默认 3 且关闭
+    $('tfName').value = '';
+    fillBaseDirSelect(saveRoots[0]);
+    $('tfKeywords').value = '';
+    $('tfPreset').value = 'p1';
+    $('tfPattern').value = RENAME_PRESETS['p1'].pattern;
+    $('tfReplace').value = RENAME_PRESETS['p1'].replace;
+    $('tfRecursive').checked = false;
+    $('tfLatest').checked = true;
+    $('tfKeepLatest').checked = false;
+    $('tfKeepLatestN').value = 3;
+    setSelectedFileTypes(['video']);
+    $('tfEnabled').checked = true;
+  }
+  $('taskNotice').textContent = '';
+  renderTasks();   // 编辑时把表单放到对应任务卡片后，新建时保持在列表上方
+  $('taskForm').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+
+function taskNotice(text, ok) {
+  const n = $('taskNotice');
+  n.textContent = text;
+  n.className = 'hint' + (ok ? ' ok' : ' err');
+  n.style.color = ok ? 'var(--c-green-fg)' : 'var(--danger)';
+}
+
+// ---- 统一命名：预览确认弹窗 + 结果展示 ----
+let unifyState = null;   // {taskId, task, plan}
+function unifyNotice(text, ok) {
+  const n = $('unifyNotice');
+  n.textContent = text || '';
+  n.style.color = ok ? 'var(--c-green-fg)' : 'var(--danger)';
+}
+function closeUnifyModal() {
+  $('unifyModal').classList.remove('open');
+  unifyState = null;
+}
+async function openUnifyPreview(id) {
+  const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  if (!(t.pattern || t.replace)) {
+    taskNotice('该任务未配置重命名规则，请先点「编辑」设置命名规范后再统一命名', false);
+    return;
+  }
+  taskNotice('正在获取统一命名预览…', true);
+  try {
+    const d = await readJson(await fetch(api('api/tasks/unify'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({task_id: id, dry_run: true}),
+    }));
+    if (!d.ok) { taskNotice(d.reason || '生成预览失败', false); return; }
+    taskNotice('', true);
+    unifyState = {taskId: id, task: t, plan: d};
+    renderUnifyPreview();
+    $('unifyModal').classList.add('open');
+  } catch (e) { taskNotice(String(e), false); }
+}
+function renderUnifyPreview() {
+  const { task, plan } = unifyState;
+  $('unifyTitle').textContent = '统一命名 · 预览确认';
+  $('unifyPath').textContent = '任务「' + task.name + '」 · 目录 ' + (plan.savepath || task.savepath) +
+    ' · 命名规则 ' + (task.pattern ? task.pattern + ' → ' : '') + (task.replace || '(原名)');
+  const acts = plan.actions || [];
+  const ren = acts.filter(a => a.action === 'rename');
+  const del = acts.filter(a => a.action === 'delete');
+  const keep = acts.filter(a => a.action === 'keep');
+  let html = '<div class="unify-summary">目录内共 <b>' + (plan.total || 0) + '</b> 个文件' +
+    (plan.dirs_ignored ? '（另有 ' + plan.dirs_ignored + ' 个文件夹不处理）' : '') + '：' +
+    '将<b>重命名 ' + ren.length + '</b> 个，<b>删除重名 ' + del.length + '</b> 个，保持不变 ' + keep.length + ' 个。</div>';
+  if (!ren.length && !del.length) {
+    html += '<div class="unify-summary" style="margin-top:10px;">目录内文件已全部符合当前命名规范，无需任何改动。</div>';
+  }
+  if (del.length) {
+    html += '<div class="unify-warn">注意：以下 <b>' + del.length + '</b> 个文件与其他文件统一命名后重名，执行后将被<b>移入网盘回收站（可在回收站恢复）</b>，同一目标名只保留一个文件。<br>请逐项核对下方「将删除的重名文件」清单，确认无误后再执行。</div>' +
+      '<label class="unify-confirm"><input type="checkbox" id="unifyConfirmChk"> 我已核对清单，确认删除上述 ' + del.length + ' 个重名多余文件</label>';
+  }
+  if (ren.length) {
+    html += '<div class="unify-group-title">将重命名（' + ren.length + '）</div><div class="unify-list">' +
+      ren.map(a => '<div class="unify-row"><code>' + esc(a.orig) + '</code><span class="arrow">→</span><code>' + esc(a.target) + '</code></div>').join('') + '</div>';
+  }
+  if (del.length) {
+    html += '<div class="unify-group-title" style="color:var(--danger);">将删除的重名文件（' + del.length + '）</div><div class="unify-list">' +
+      del.map(a => '<div class="unify-row del"><code>' + esc(a.orig) + '</code><span class="kept">删除，保留 ' + esc(a.keep_orig || '') + '</span>' +
+        (a.keep_target && a.keep_target !== a.keep_orig ? '<span class="note">（保留文件统一命名为 ' + esc(a.keep_target) + '）</span>' : '') + '</div>').join('') + '</div>';
+  }
+  if (keep.length) {
+    html += '<details class="unify-more"><summary>查看保持不变的 ' + keep.length + ' 个文件</summary><div class="unify-list">' +
+      keep.map(a => '<div class="unify-row keep"><code>' + esc(a.orig) + '</code></div>').join('') + '</div></details>';
+  }
+  $('unifyBody').innerHTML = html;
+  $('unifyExecBtn').style.display = (ren.length || del.length) ? '' : 'none';
+  $('unifyExecBtn').disabled = del.length > 0;
+  $('unifyExecBtn').textContent = '确认执行';
+  $('unifyCancelBtn').textContent = '取消';
+  $('unifyCancelBtn').disabled = false;
+  unifyNotice('', true);
+  const chk = $('unifyConfirmChk');
+  if (chk) chk.onchange = () => { $('unifyExecBtn').disabled = !chk.checked; };
+}
+function renderUnifyResult(d) {
+  $('unifyTitle').textContent = '统一命名 · 执行结果';
+  const errs = d.errors || [];
+  let html = '<div class="unify-result-box">' +
+    '<div>实际结果：<b>已重命名 ' + (d.renamed || 0) + '</b> 个，<b>已删除重名 ' + (d.deleted || 0) + '</b> 个，未变化 ' + (d.unchanged || 0) + ' 个' +
+    (d.failed ? '，<span class="err">失败 ' + d.failed + ' 个</span>' : '') + '。</div>';
+  if ((d.deleted_files || []).length) {
+    html += '<div style="margin-top:8px;">已移入回收站：' + d.deleted_files.map(n => '<code>' + esc(n) + '</code>').join('、') + '</div>';
+  }
+  if (errs.length) {
+    html += '<div class="err" style="margin-top:8px;">失败明细：<br>' + errs.map(e => esc(e)).join('<br>') + '</div>';
+  }
+  html += '</div>';
+  if (errs.length) {
+    html += '<div class="hint">失败项未完成改名，已尽量恢复原文件名；可稍后重新点击「统一命名」查看最新计划。</div>';
+  }
+  $('unifyBody').innerHTML = html;
+  $('unifyExecBtn').style.display = 'none';
+  $('unifyCancelBtn').textContent = '关闭';
+  $('unifyCancelBtn').disabled = false;
+  unifyNotice('', true);
+}
+$('unifyExecBtn').onclick = async () => {
+  if (!unifyState) return;
+  const { taskId, plan } = unifyState;
+  const chk = $('unifyConfirmChk');
+  if ((plan.deleted || 0) > 0 && !(chk && chk.checked)) {
+    unifyNotice('请先勾选确认删除重名文件', false);
+    return;
+  }
+  $('unifyExecBtn').disabled = true;
+  $('unifyCancelBtn').disabled = true;
+  unifyNotice('正在执行，请稍候…', true);
+  try {
+    const d = await readJson(await fetch(api('api/tasks/unify'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({task_id: taskId, fingerprint: plan.fingerprint}),
+    }));
+    if (!d.ok) {
+      unifyNotice(d.reason || '执行失败', false);
+      $('unifyExecBtn').disabled = false;
+      $('unifyCancelBtn').disabled = false;
+      return;
+    }
+    renderUnifyResult(d);
+    taskNotice('统一命名完成：' + (d.note || ''), !(d.failed > 0));
+  } catch (e) {
+    unifyNotice(String(e), false);
+    $('unifyExecBtn').disabled = false;
+    $('unifyCancelBtn').disabled = false;
+  }
+};
+$('unifyCancelBtn').onclick = closeUnifyModal;
+$('unifyCloseBtn').onclick = closeUnifyModal;
+
+async function saveTasks() {
+  const r = await fetch(api('api/tasks'), {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({tasks}),
+  });
+  const d = await r.json();
+  if (!r.ok) { taskNotice(d.error || '保存任务失败', false); return false; }
+  tasks = d.tasks || [];
+  renderTasks();
+  renderSaveRoots();
+  renderOverview();
+  taskNotice('任务已保存', true);
+  return true;
+}
+
+async function loadTasks() {
+  const r = await fetch(api('api/tasks'));
+  const d = await r.json();
+  if (!r.ok) return;
+  tasks = d.tasks || [];
+  taskRecords = d.records || [];
+  cfgStatus = d.status || cfgStatus;
+  renderTasks();
+  renderResourceStatus();
+  renderOverview();
+}
+
+function renderResourceStatus() {
+  // 只显示每个资源链接最近一次转存状态
+  const map = new Map();
+  for (const rec of taskRecords) {
+    const prev = map.get(rec.url);
+    if (!prev || rec.saved_at >= prev.saved_at) map.set(rec.url, rec);
+  }
+  document.querySelectorAll('#messages .res').forEach(el => {
+    const url = el.dataset.url;
+    const badge = el.querySelector('.res-status');
+    if (badge) badge.remove();
+    const rec = map.get(url);
+    if (!rec) return;
+    const label = rec.status === 'ok' ? '已转存' : (rec.status === 'failed' ? '转存失败' : '已跳过');
+    const tip = (rec.detail || '') + (rec.task_id ? '（' + rec.task_id + '）' : '');
+    const span = document.createElement('span');
+    span.className = 'res-status ' + rec.status;
+    span.textContent = label;
+    span.title = tip;
+    const head = el.querySelector('.res-head');
+    if (head) head.appendChild(span);
+  });
+}
+
+// 执行记录（什么时间、哪个任务、保存了哪些文件）与群聊请求记录
+let taskLogs = [];
+function setLogTab(tab) {
+  logTab = tab;
+  document.querySelectorAll('[data-logtab]').forEach(b => b.classList.toggle('on', b.dataset.logtab === tab));
+  $('saveLogPane').style.display = tab === 'save' ? 'block' : 'none';
+  $('pollLogPane').style.display = tab === 'poll' ? 'block' : 'none';
+}
+document.querySelectorAll('[data-logtab]').forEach(b => b.onclick = () => setLogTab(b.dataset.logtab));
+$('logDescMore').onclick = () => {
+  const d = $('logDesc'), open = d.classList.toggle('open');
+  d.parentElement.classList.toggle('open', open);
+  $('logDescMore').textContent = open ? '收起' : '更多';
+};
+
+async function deleteLogs(kind, ids, allRows) {
+  const label = kind === 'save' ? '执行记录' : '群聊请求记录';
+  const msg = allRows
+    ? '确定清空全部' + label + '吗？此操作不可恢复。'
+    : '确定删除选中的 ' + ids.length + ' 条' + label + '吗？';
+  if (!confirm(msg)) return;
+  const r = await fetch(api('api/logs/delete'), {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({kind, ids, all: !!allRows}),
+  });
+  const d = await r.json();
+  if (!r.ok) { notice(d.error || '删除失败', false); return; }
+  if (kind === 'save') selectedSaveLogs.clear(); else selectedPollLogs.clear();
+  notice('已删除 ' + (d.removed || 0) + ' 条' + label, true);
+  await loadLogs();
+}
+
+function renderLogs() {
+  const box = $('logList');
+  const sel = $('logTaskFilter');
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">全部任务</option>' +
+    tasks.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>').join('');
+  sel.value = Array.from(sel.options).some(o => o.value === keep) ? keep : '';
+  const tid = sel.value;
+  const st = $('logStatusFilter').value;
+  const list = taskLogs.filter(l =>
+    (!tid || l.task_id === tid) && (!st || l.status === st));
+  $('saveLogCount').textContent = '(' + taskLogs.length + ')';
+  $('saveLogDeleteSel').textContent = selectedSaveLogs.size ? '删除选中 ' + selectedSaveLogs.size : '删除选中';
+  $('saveLogDeleteSel').disabled = !selectedSaveLogs.size;
+  $('saveLogClearAll').disabled = !taskLogs.length;
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">暂无执行记录</div>';
+    return;
+  }
+  box.innerHTML = list.map(l => {
+    const badge = '<span class="res-status ' + esc(l.status) + '">' +
+      (l.status === 'ok' ? '已转存' : (l.status === 'failed' ? '失败' : '已跳过')) + '</span>';
+    const files = Array.isArray(l.files) ? l.files : [];
+    const names = files.map(f => typeof f === 'string' ? f : (f && f.name) || '').filter(Boolean);
+    const expanded = expandedLogFiles.has(l.id);
+    const resHtml = l.resource_name
+      ? (l.url
+          ? '<a class="log-res" href="' + esc(l.url) + '" title="' + esc(l.resource_name + '\n' + l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.resource_name) + '</a>'
+          : '<span class="log-res" title="' + esc(l.resource_name) + '">' + esc(l.resource_name) + '</span>')
+      : (l.url ? '<a class="log-link" href="' + esc(l.url) + '" title="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url) + '</a>' : '');
+    // 第 3 行：文件数量 + 说明合并为一行灰字；长文件名列表默认收起，点「更多」就地展开
+    const sumParts = [];
+    if (names.length) sumParts.push(names.length + ' 个文件');
+    if (l.note) sumParts.push(esc(l.note));
+    const sumHtml = sumParts.length
+      ? '<div class="log-sum"><span>' + sumParts.join(' · ') + '</span>' +
+        (names.length ? '<button class="log-more' + (expanded ? ' open' : '') + '" type="button" data-log-more="' + l.id + '">' + (expanded ? '收起' : '更多') + '</button>' : '') +
+        '</div>'
+      : '';
+    const filesHtml = names.length
+      ? '<div class="log-files-full"' + (expanded ? '' : ' hidden') + '>' + names.map(n => '<code>' + esc(n) + '</code>').join('、') + '</div>'
+      : '';
+    return '<div class="log-item">' +
+      '<div class="log-head"><input type="checkbox" class="log-check log-save-check" data-id="' + l.id + '"' + (selectedSaveLogs.has(l.id) ? ' checked' : '') + '>' +
+      '<span class="log-time">' + esc(fmtRel(l.saved_at, false)) + '</span>' +
+      '<strong>' + esc(l.task_name || l.task_id || '未知任务') + '</strong>' + badge + '</div>' +
+      (resHtml ? '<div class="log-body">' + resHtml + '</div>' : '') +
+      sumHtml + filesHtml +
+      '</div>';
+  }).join('');
+  applyMiddleEllipsis(box.querySelectorAll('.log-res, .log-link'));
+  box.querySelectorAll('.log-save-check').forEach(cb => {
+    cb.onchange = () => {
+      const id = Number(cb.dataset.id);
+      if (cb.checked) selectedSaveLogs.add(id); else selectedSaveLogs.delete(id);
+      $('saveLogDeleteSel').textContent = selectedSaveLogs.size ? '删除选中 ' + selectedSaveLogs.size : '删除选中';
+      $('saveLogDeleteSel').disabled = !selectedSaveLogs.size;
+    };
+  });
+  box.querySelectorAll('[data-log-more]').forEach(btn => {
+    btn.onclick = () => {
+      const id = Number(btn.dataset.logMore);
+      const full = btn.closest('.log-item').querySelector('.log-files-full');
+      const open = !expandedLogFiles.has(id);
+      if (open) expandedLogFiles.add(id); else expandedLogFiles.delete(id);
+      full.hidden = !open;
+      btn.classList.toggle('open', open);
+      btn.textContent = open ? '收起' : '更多';
+    };
+  });
+}
+
+function renderPollLogs() {
+  const box = $('pollLogList');
+  const sel = $('pollGroupFilter');
+  const keep = sel.value;
+  const names = {};
+  for (const g of savedGroups) names[String(g.id)] = g.name || g.id;
+  const ids = [...new Set(pollLogs.map(l => String(l.conversation_id)))];
+  sel.innerHTML = '<option value="">全部群聊</option>' +
+    ids.map(id => '<option value="' + esc(id) + '">' + esc(names[id] || id) + '</option>').join('');
+  sel.value = Array.from(sel.options).some(o => o.value === keep) ? keep : '';
+  const gid = sel.value;
+  const list = pollLogs.filter(l => !gid || String(l.conversation_id) === gid);
+  $('pollLogCount').textContent = '(' + pollLogs.length + ')';
+  $('pollLogDeleteSel').textContent = selectedPollLogs.size ? '删除选中 ' + selectedPollLogs.size : '删除选中';
+  $('pollLogDeleteSel').disabled = !selectedPollLogs.size;
+  $('pollLogClearAll').disabled = !pollLogs.length;
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">暂无群聊请求记录</div>';
+    return;
+  }
+  box.innerHTML = list.map(l => {
+    const ok = l.status === 'ok';
+    const badge = '<span class="res-status ' + (ok ? 'ok' : 'failed') + '">' + (ok ? '成功' : '失败') + '</span>';
+    const gname = l.group_name || names[String(l.conversation_id)] || String(l.conversation_id);
+    const counts = [
+      '返回 ' + (l.returned || 0) + ' 条',
+      '新增 ' + (l.added || 0) + ' 条',
+      l.note ? esc(l.note) : '',
+    ].filter(Boolean).join(' / ');
+    return '<div class="log-item">' +
+      '<div class="log-head"><input type="checkbox" class="log-check log-poll-check" data-id="' + l.id + '"' + (selectedPollLogs.has(l.id) ? ' checked' : '') + '>' +
+      '<span class="log-time">' + esc(fmtRel(l.requested_at, false)) + '</span>' +
+      '<strong>' + esc(gname) + '</strong>' + badge + '</div>' +
+      '<div class="log-body"><span class="log-counts">' + counts + '</span></div>' +
+      '</div>';
+  }).join('');
+  box.querySelectorAll('.log-poll-check').forEach(cb => {
+    cb.onchange = () => {
+      const id = Number(cb.dataset.id);
+      if (cb.checked) selectedPollLogs.add(id); else selectedPollLogs.delete(id);
+      $('pollLogDeleteSel').textContent = selectedPollLogs.size ? '删除选中 ' + selectedPollLogs.size : '删除选中';
+      $('pollLogDeleteSel').disabled = !selectedPollLogs.size;
+    };
+  });
+}
+
+async function loadLogs() {
+  const [r1, r2] = await Promise.all([
+    fetch(api('api/task-logs') + '?limit=300'),
+    fetch(api('api/poll-logs') + '?limit=300'),
+  ]);
+  const d = await r1.json();
+  if (!r1.ok) { $('logList').innerHTML = '<div class="empty">' + esc(d.error || '加载失败') + '</div>'; return; }
+  const pd = r2.ok ? await r2.json() : {logs: []};
+  tasks = d.tasks || tasks;
+  taskLogs = d.logs || [];
+  pollLogs = pd.logs || [];
+  const sids = new Set(taskLogs.map(l => l.id));
+  const pids = new Set(pollLogs.map(l => l.id));
+  selectedSaveLogs = new Set([...selectedSaveLogs].filter(id => sids.has(id)));
+  selectedPollLogs = new Set([...selectedPollLogs].filter(id => pids.has(id)));
+  expandedLogFiles = new Set([...expandedLogFiles].filter(id => sids.has(id)));
+  renderTasks();
+  renderLogs();
+  renderPollLogs();
+  renderOverview();
+}
+$('refreshLogsBtn').onclick = () => loadLogs().catch(()=>{});
+$('logTaskFilter').onchange = renderLogs;
+$('logStatusFilter').onchange = renderLogs;
+$('pollGroupFilter').onchange = renderPollLogs;
+$('saveLogSelectAll').onclick = () => {
+  const sel = $('logTaskFilter').value, st = $('logStatusFilter').value;
+  const list = taskLogs.filter(l => (!sel || l.task_id === sel) && (!st || l.status === st));
+  const allChecked = list.length && list.every(l => selectedSaveLogs.has(l.id));
+  if (allChecked) list.forEach(l => selectedSaveLogs.delete(l.id));
+  else list.forEach(l => selectedSaveLogs.add(l.id));
+  renderLogs();
+};
+$('saveLogDeleteSel').onclick = () => { if (selectedSaveLogs.size) deleteLogs('save', [...selectedSaveLogs], false); };
+$('saveLogClearAll').onclick = () => { if (taskLogs.length) deleteLogs('save', [], true); };
+$('pollLogSelectAll').onclick = () => {
+  const gid = $('pollGroupFilter').value;
+  const list = pollLogs.filter(l => !gid || String(l.conversation_id) === gid);
+  const allChecked = list.length && list.every(l => selectedPollLogs.has(l.id));
+  if (allChecked) list.forEach(l => selectedPollLogs.delete(l.id));
+  else list.forEach(l => selectedPollLogs.add(l.id));
+  renderPollLogs();
+};
+$('pollLogDeleteSel').onclick = () => { if (selectedPollLogs.size) deleteLogs('poll', [...selectedPollLogs], false); };
+$('pollLogClearAll').onclick = () => { if (pollLogs.length) deleteLogs('poll', [], true); };
+
+// 概览汇总
+function renderOverview() {
+  const st = cfgStatus || {};
+  const gs = st.groups || {};
+  const gaps = Object.values(gs).filter(x => x.gap).length;
+  const okLogs = taskLogs.filter(l => l.status === 'ok').length;
+  const savedFiles = taskLogs.reduce((a, l) => a + (l.saved || 0), 0);
+  const cookieTag = !st.cookie_set ? '未配置'
+    : (st.cookie_ok ? '<span style="color:var(--c-green-fg);">正常</span>'
+      : '<span style="color:var(--danger);">失效</span>');
+  const ovRows = [
+    ['Cookie', cookieTag],
+    ['已选群聊', savedGroups.length + ' 个'],
+    ['下次定时', esc(st.next_poll || '—')],
+  ];
+  $('ovStatus').innerHTML = ovRows.map(([k, v]) =>
+    '<div class="ov-cell"><span>' + k + '</span><b>' + v + '</b></div>').join('') +
+    (gaps ? '<div class="ov-cell ov-warn"><span>缺口告警</span><b>' + gaps + ' 个群</b></div>' : '');
+  $('ovStats').innerHTML = [
+    ['资源总数', resourceTotal, ''],
+    ['转存任务', tasks.length, ''],
+    ['成功执行', okLogs, '<small>次</small>'],
+    ['已保存文件', savedFiles, '<small>个</small>'],
+  ].map(([k, v, unit]) =>
+    '<div class="kpi"><b>' + esc(v) + unit + '</b><span>' + k + '</span></div>').join('');
+}
+async function loadResourceTotal() {
+  const r = await fetch(api('api/resources'));
+  const d = await r.json();
+  if (r.ok) resourceTotal = (d.resources || []).length;
+  $('navResCount').textContent = resourceTotal ? String(resourceTotal) : '';
+  renderOverview();
+}
+
+// 关键字标签输入（隐藏 textarea 作为数据源，兼容后端换行分隔格式）
+let keywordTags = [];
+function syncKeywords() {
+  $('keywords').value = keywordTags.join('\n');
+}
+function renderKeywordTags() {
+  const box = $('kwBox');
+  const input = $('keywordInput');
+  box.querySelectorAll('.kw-tag').forEach(el => el.remove());
+  keywordTags.forEach((kw, idx) => {
+    const tag = document.createElement('span');
+    tag.className = 'kw-tag';
+    tag.appendChild(document.createTextNode(kw));
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'kw-x';
+    x.textContent = '×';
+    x.title = '删除 ' + kw;
+    x.onclick = (e) => {
+      e.stopPropagation();
+      keywordTags.splice(idx, 1);
+      syncKeywords();
+      renderKeywordTags();
+    };
+    tag.appendChild(x);
+    box.insertBefore(tag, input);
+  });
+}
+function addKeywordTags(raw) {
+  const parts = String(raw || '').split(/[\n\r,，;；]+/).map(s => s.trim()).filter(Boolean);
+  let changed = false;
+  for (const p of parts) {
+    if (!keywordTags.includes(p)) { keywordTags.push(p); changed = true; }
+  }
+  if (changed) { syncKeywords(); renderKeywordTags(); }
+}
+$('keywordAddBtn').onclick = () => {
+  addKeywordTags($('keywordInput').value);
+  $('keywordInput').value = '';
+  $('keywordInput').focus();
+};
+$('keywordInput').onkeydown = (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('keywordAddBtn').click(); }
+  else if (e.key === 'Backspace' && !$('keywordInput').value && keywordTags.length) {
+    keywordTags.pop(); syncKeywords(); renderKeywordTags();
+  }
+};
+$('kwBox').onclick = () => $('keywordInput').focus();
+
+// ---- 转存主目录 ----
+function saveRootNotice(text, ok) {
+  const n = $('saveRootNotice');
+  n.textContent = text || '';
+  n.style.color = ok ? 'var(--c-green-fg)' : 'var(--danger)';
+}
+function renderSaveRoots() {
+  const used = new Set(tasks.map(t => inferBaseDir(t)));
+  $('saveRootList').innerHTML = saveRoots.map(r =>
+    '<div class="root-row"><span class="root-path">' + esc(r) + '</span>' +
+    '<button type="button" class="btn ghost small root-del" data-root="' + esc(r) + '"' +
+    (used.has(r) ? ' disabled title="已有任务使用该主目录"' : '') + '>移除</button></div>'
+  ).join('');
+  $('saveRootList').querySelectorAll('.root-del').forEach(b => {
+    b.onclick = async () => {
+      const next = saveRoots.filter(x => x !== b.dataset.root);
+      if (!next.length) { saveRootNotice('至少保留一个转存主目录', false); return; }
+      await saveSaveRoots(next);
+    };
+  });
+}
+async function saveSaveRoots(next) {
+  try {
+    const r = await fetch(api('api/config'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({save_roots: next})
+    });
+    const d = await r.json();
+    if (!r.ok) { saveRootNotice(d.error || '保存主目录失败', false); return false; }
+    saveRoots = d.save_roots || next;
+    fillBaseDirSelect($('tfBaseDir').value);
+    renderSaveRoots();
+    saveRootNotice('主目录已更新', true);
+    return true;
+  } catch (e) { saveRootNotice(String(e), false); return false; }
+}
+$('saveRootAddBtn').onclick = async () => {
+  const p = normPath($('saveRootInput').value);
+  if (!p || p === '/') { saveRootNotice('请输入有效的网盘目录路径', false); return; }
+  if (saveRoots.includes(p)) { saveRootNotice('该主目录已存在', false); return; }
+  if (await saveSaveRoots([...saveRoots, p])) $('saveRootInput').value = '';
+};
+
+async function loadConfig() {
+  const r = await fetch(api('api/config'));
+  if (!r.ok) {
+    let msg = '加载配置失败（HTTP ' + r.status + '）';
+    try { const d = await r.json(); msg = d.error || d.reason || msg; } catch (_) {}
+    if (r.status === 403) showAuthGate(msg);
+    throw new Error(msg);
+  }
+  const d = await r.json();
+  if (!$('authGate').hidden) $('authGate').hidden = true;
+  cfgStatus = d.status;
+  saveRoots = d.save_roots && d.save_roots.length ? d.save_roots : ['/来自：分享'];
+  tasks = d.tasks || [];
+  renderTasks();
+  renderSaveRoots();
+  fillBaseDirSelect($('tfBaseDir').value);
+  if (!cfgLoaded) {
+    savedGroups = (d.groups || []).map(g => ({id: String(g.id), type: g.type, name: g.name || ''}));
+    setScheduleUI(d.schedule);
+    $('retentionDays').value = d.retention_days || 30;
+    $('size').value = d.fetch_size;
+    keywordTags = [];
+    addKeywordTags(d.keywords || '');
+    cfgLoaded = true;
+    renderConvList();
+  }
+  $('schedNextHint').textContent =
+    '当前计划：' + (d.status.schedule_desc || '') + '；下次定时请求：' + (d.status.next_poll || '-') + '。仅在这些时间点自动请求，其余时间不请求。';
+  const gs = d.status.groups || {};
+  $('groupChips').innerHTML = '<button type="button" class="cal-chip' + (activeGroup === '' ? ' on' : '') + '" data-g="">全部</button>' +
+    savedGroups.map(g => {
+      const st = gs[g.id] || {};
+      const warn = st.gap ? ' <span class="chip-warn">!</span>' : '';
+      const expanded = (st.size_expanded || 0) > 0;
+      const sub = '随定时计划' + (expanded ? ' · 扩大 ' + st.fetch_size + ' 条' : '');
+      const label = esc(g.name || g.id) + ' <span class="chip-sub">· ' + sub + '</span>' + warn;
+      const tip = '随定时计划统一请求（' + (d.status.schedule_desc || '') + '）'
+        + (st.fetch_size ? ' / 本次请求 ' + st.fetch_size + ' 条' + (expanded ? '（缺口自动扩大）' : '') : '')
+        + (st.overlap != null ? ' / 重叠度 ' + Math.round(st.overlap * 100) + '%' : '')
+        + (st.gap_count ? ' / 缺口告警 ' + st.gap_count + ' 次' : '')
+        + (st.note ? ' / ' + st.note : '');
+      return '<button type="button" class="cal-chip' + (activeGroup === g.id ? ' on' : '') + '" data-g="' + esc(g.id) + '" title="' + esc(tip) + '">' + label + '</button>';
+    }).join('');
+  document.querySelectorAll('#groupChips .cal-chip').forEach(el => el.onclick = () => { activeGroup = el.dataset.g; loadConfig(); loadMessages(); });
+  const gaps = Object.values(gs).filter(x => x.gap).length;
+  if (gaps) notice('检测到 ' + gaps + ' 个群的消息窗口出现缺口，已自动扩大请求条数补漏；达到 ' + 500 + ' 条上限仍有缺口，历史消息无法全部补回', false);
+  else if (!d.status.cookie_ok && d.status.cookie_error) notice(d.status.cookie_error, false);
+  renderOverview();
+}
+
+function groupName(cid) {
+  const g = savedGroups.find(x => String(x.id) === String(cid));
+  return g ? (g.name || g.id) : String(cid || '');
+}
+
+async function loadMessages() {
+  const q = activeGroup ? '?group=' + encodeURIComponent(activeGroup) : '';
+  const r = await fetch(api('api/resources') + q);
+  const d = await r.json();
+  if (!r.ok) { notice(d.error || '资源加载失败', false); return; }
+  const list = d.resources || [];
+  $('totalCount').textContent = '共 ' + list.length + ' 个资源';
+  $('totalCount').title = '按链接去重，最新在前';
+  const box = $('messages');
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">暂无资源。到「设置」配置 Cookie 并获取群聊勾选后会自动拉取；若设了关键字，请确认有资源命中。</div>';
+    return;
+  }
+  box.innerHTML = list.map(m => {
+    const rawTitle = m.name || '未命名资源';
+    const title = esc(rawTitle);
+    const tip = esc(rawTitle + (m.url ? '\n' + m.url : ''));
+    const nameHtml = m.url
+      ? '<a class="res-name" href="' + esc(m.url) + '" title="' + tip + '" target="_blank" rel="noopener noreferrer">' + title + '</a>'
+      : '<span class="res-name" title="' + esc(rawTitle) + '">' + title + '</span>';
+    return '<div class="res" data-url="' + esc(m.url) + '">' +
+      '<div class="res-head"><span class="res-time" title="' + esc(fmt(m.msg_time)) + '">' + esc(fmtRel(m.msg_time, true)) + '</span>' +
+      '<span class="res-group" title="' + esc(groupName(m.conversation_id) + ' · ' + (m.sender || '')) + '">' + esc(groupName(m.conversation_id)) + '</span></div>' +
+      '<div class="res-body">' + nameHtml + '</div></div>';
+  }).join('');
+  applyMiddleEllipsis(box.querySelectorAll('.res-name'));
+  renderResourceStatus();
+}
+
+$('convSearch').oninput = () => { convSearchText = $('convSearch').value; renderConvList(); };
+
+$('addTaskBtn').onclick = () => openTaskForm(null);
+function closeTaskForm() {
+  taskFormMode = null;
+  editingTaskId = null;
+  renderTasks();
+}
+$('tfCancelBtn').onclick = closeTaskForm;
+$('tfPreset').onchange = () => applyPreset($('tfPreset').value);
+// 选择预置后，一旦手动修改正则/替换式，自动切换到「自定义」
+function markRenameCustom() {
+  if ($('tfPreset').value !== 'custom') $('tfPreset').value = 'custom';
+}
+$('tfPattern').oninput = markRenameCustom;
+$('tfReplace').oninput = markRenameCustom;
+$('tfSaveBtn').onclick = async () => {
+  const name = $('tfName').value.trim();
+  const base_dir = $('tfBaseDir').value;
+  if (!name) { taskNotice('请填写任务名称（留空关键字时用它来匹配资源）', false); return; }
+  if (!base_dir) { taskNotice('请选择转存主目录', false); return; }
+  const item = {
+    id: editingTaskId || ('t' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+    name,
+    keywords: $('tfKeywords').value.trim(),
+    base_dir,
+    recursive: $('tfRecursive').checked,
+    pattern: $('tfPattern').value.trim(),
+    replace: $('tfReplace').value.trim(),
+    latest_only: $('tfLatest').checked,
+    keep_latest: $('tfKeepLatest').checked,
+    keep_latest_n: Math.max(1, Math.min(999, parseInt($('tfKeepLatestN').value, 10) || 3)),
+    file_types: getSelectedFileTypes(),
+    enabled: $('tfEnabled').checked,
+    ignore_ext: true,
+  };
+  if (editingTaskId) {
+    const idx = tasks.findIndex(x => x.id === editingTaskId);
+    if (idx >= 0) tasks[idx] = item; else tasks.push(item);
+  } else tasks.push(item);
+  const ok = await saveTasks();
+  if (ok) closeTaskForm();
+};
+$('runTasksBtn').onclick = async () => {
+  $('runTasksBtn').disabled = true;
+  taskNotice('正在检查任务…', true);
+  try {
+    const r = await fetch(api('api/tasks/run'), { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) { taskNotice(d.error || '执行失败', false); }
+    else taskNotice(d.ok ? ('任务检查完成，处理 ' + (d.processed || 0) + ' 个资源') : (d.reason || '任务检查中止'), d.ok);
+    await loadTasks();
+    await loadMessages();
+    await loadLogs();
+  } catch (e) { taskNotice(String(e), false); }
+  finally { $('runTasksBtn').disabled = false; }
+};
+
+// 网盘目录选择器
+let pickerPath = '/';
+function pickerNotice(text, ok) {
+  const n = $('pickerNotice');
+  n.textContent = text || '';
+  n.style.color = ok ? 'var(--c-green-fg)' : 'var(--danger)';
+}
+async function loadPicker(path) {
+  pickerPath = path || '/';
+  $('pickerPath').textContent = pickerPath;
+  $('pickerList').innerHTML = '<div class="conv-none">加载中…</div>';
+  $('pickerEmpty').style.display = 'none';
+  try {
+    const r = await fetch(api('api/drive/folders') + '?path=' + encodeURIComponent(pickerPath));
+    const d = await r.json();
+    if (!r.ok) { $('pickerList').innerHTML = ''; pickerNotice(d.error || '加载失败', false); return; }
+    const folders = d.folders || [];
+    pickerNotice('', true);
+    if (!folders.length) {
+      $('pickerList').innerHTML = '';
+      $('pickerEmpty').style.display = 'block';
+      return;
+    }
+    $('pickerList').innerHTML = folders.map(f =>
+      '<div class="picker-row" data-path="' + esc(f.path) + '"><span style="color:var(--brand);">▸</span><span class="fname">' + esc(f.name) + '</span></div>'
+    ).join('');
+    $('pickerList').querySelectorAll('.picker-row').forEach(row => {
+      row.onclick = () => loadPicker(row.dataset.path);
+    });
+  } catch (e) { $('pickerList').innerHTML = ''; pickerNotice(String(e), false); }
+}
+let pickerOnSelect = null;
+$('pickRootFolderBtn').onclick = () => {
+  pickerOnSelect = p => { $('saveRootInput').value = p; };
+  $('folderPicker').classList.add('open');
+  loadPicker($('saveRootInput').value.trim() || '/');
+};
+$('pickerCloseBtn').onclick = () => $('folderPicker').classList.remove('open');
+$('pickerUpBtn').onclick = () => {
+  const p = pickerPath.replace(/\/+$/, '');
+  const idx = p.lastIndexOf('/');
+  loadPicker(idx <= 0 ? '/' : p.slice(0, idx));
+};
+$('pickerRootBtn').onclick = () => loadPicker('/');
+$('pickerSelectBtn').onclick = () => {
+  if (pickerOnSelect) pickerOnSelect(pickerPath);
+  $('folderPicker').classList.remove('open');
+};
+$('pickerMkdirBtn').onclick = async () => {
+  const name = $('pickerNewName').value.trim();
+  if (!name) { pickerNotice('请输入目录名称', false); return; }
+  $('pickerMkdirBtn').disabled = true;
+  try {
+    const r = await fetch(api('api/drive/folders'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({parent: pickerPath, name}),
+    });
+    const d = await r.json();
+    if (!r.ok) { pickerNotice(d.error || '创建失败', false); return; }
+    $('pickerNewName').value = '';
+    pickerNotice('已创建 ' + d.folder.path, true);
+    await loadPicker(d.folder.path);
+  } catch (e) { pickerNotice(String(e), false); }
+  finally { $('pickerMkdirBtn').disabled = false; }
+};
+
+// 账号真实昵称与头像（仅展示 nickname/avatar，不显示 Cookie）
+async function loadAccount() {
+  const name = $('accountName'), hint = $('accountHint');
+  const img = $('accountAvatarImg'), def = $('accountAvatarDef');
+  try {
+    const r = await fetch(api('api/account'));
+    const d = await r.json();
+    const showDefault = () => { img.style.display = 'none'; def.style.display = ''; };
+    if (!r.ok) throw new Error(d.error || '获取账号信息失败');
+    if (d.ok && d.nickname) {
+      name.textContent = d.nickname;
+      hint.textContent = '';
+      if (d.avatar) {
+        // 优先走同源代理（手机 WebView 无法直连外链头像），失败再退回原始地址
+        let triedRemote = false;
+        img.onerror = () => {
+          if (!triedRemote) { triedRemote = true; img.src = d.avatar; return; }
+          showDefault();
+        };
+        img.src = api('api/account/avatar?v=' + encodeURIComponent(d.avatar));
+        img.style.display = '';
+        def.style.display = 'none';
+      } else showDefault();
+    } else {
+      name.textContent = '未获取到账号信息';
+      hint.textContent = d.error || '请点「编辑 Cookie」更新登录态';
+      showDefault();
+    }
+  } catch (e) {
+    name.textContent = '未获取到账号信息';
+    hint.textContent = String(e);
+    img.style.display = 'none'; def.style.display = '';
+  }
+  updateSettingSummaries();
+}
+
+// 各面板独立保存：仅提交本面板字段，后端按部分更新合并
+async function saveConfigPart(body, btn, okMsg) {
+  btn.disabled = true;
+  try {
+    const r = await fetch(api('api/config'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!r.ok) { toast(d.error || '保存失败', 'err'); return false; }
+    cfgLoaded = false;
+    await loadConfig();
+    toast(okMsg || '已保存');
+    return true;
+  } catch (e) { toast(String(e), 'err'); return false; }
+  finally { btn.disabled = false; }
+}
+
+$('editCookieBtn').onclick = () => modal({
+  title: '编辑账号 Cookie',
+  body: '<div class="field"><label for="cookieInput">夸克 Cookie（pan.quark.cn 登录后复制，仅保存在本机）</label>' +
+    '<textarea id="cookieInput" class="input" rows="4" placeholder="粘贴完整 Cookie 头"></textarea>' +
+    '<div class="hint">留空保存即保持已保存的 Cookie。</div></div>',
+  okText: '保存',
+  onOk: async root => {
+    const val = root.querySelector('#cookieInput').value.trim();
+    if (!val) { toast('请输入 Cookie', 'err'); return false; }
+    const r = await fetch(api('api/config'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({cookie: val})});
+    const d = await r.json();
+    if (!r.ok) { toast(d.error || '保存 Cookie 失败', 'err'); return false; }
+    await loadConfig();
+    await loadAccount();
+    toast('Cookie 已保存');
+    return true;
+  }
+});
+
+$('discoverBtn').onclick = async () => {
+  $('discoverBtn').disabled = true;
+  try {
+    const r = await fetch(api('api/conversations'));
+    const d = await r.json();
+    if (!r.ok) { notice(d.error || '获取群聊失败', false); return; }
+    discovered = d.conversations || [];
+    renderConvList();
+    notice('已获取 ' + discovered.length + ' 个群聊，勾选要拉取的群后点「保存群聊」', true);
+  } catch (e) { notice(String(e), false); }
+  finally { $('discoverBtn').disabled = false; }
+};
+
+$('saveGroupsBtn').onclick = async () => {
+  let groups;
+  try { groups = collectGroups(); } catch (e) { notice(String(e), false); return; }
+  const btn = $('saveGroupsBtn');
+  btn.disabled = true;
+  try {
+    const r = await fetch(api('api/config'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({groups})
+    });
+    const d = await r.json();
+    if (!r.ok) { toast(d.error || '保存群聊失败', 'err'); return; }
+    cfgLoaded = false;
+    await loadConfig();
+    await loadMessages();
+    await loadResourceTotal();
+    toast('已保存 ' + d.groups + ' 个群聊');
+  } catch (e) { toast(String(e), 'err'); }
+  finally { btn.disabled = false; }
+};
+
+$('saveKeywordsBtn').onclick = () =>
+  saveConfigPart({keywords: $('keywords').value.trim()}, $('saveKeywordsBtn'), '关键字已保存');
+
+$('saveScheduleBtn').onclick = () => {
+  let schedule;
+  try { schedule = readSchedule(); } catch (e) { toast(e.message, 'err'); return; }
+  return saveConfigPart({schedule}, $('saveScheduleBtn'), '定时计划已保存');
+};
+
+$('saveRetentionBtn').onclick = () => {
+  const days = Number($('retentionDays').value) || 30;
+  if (!Number.isInteger(days) || days < 1 || days > 3650) { toast('保留天数必须在 1~3650 之间', 'err'); return; }
+  return saveConfigPart({retention_days: days, fetch_size: Number($('size').value) || 50},
+    $('saveRetentionBtn'), '消息保留设置已保存');
+};
+
+// 配置导入与导出
+function isFnAppShell() {
+  return /FNAppType\/|FNOS\//i.test(navigator.userAgent || '');
+}
+function setImportNotice(text, ok) {
+  const el = $('importNotice');
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = ok ? 'var(--c-green-fg)' : 'var(--danger)';
+}
+function copyPlainText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+  return ok;
+}
+// 飞牛 App 的 WebView 不支持 blob 下载（会提示下载失败）：改为系统分享 / 弹窗复制内容
+function showExportFallback(blob, text, name) {
+  let file = null, canShare = false;
+  try {
+    file = new File([blob], name, { type: 'application/json' });
+    canShare = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+  } catch (e) {}
+  const insecureTip = (!window.isSecureContext) ? '（当前为 HTTP 访问，系统限制网页直接弹出保存位置；改用 HTTPS 访问本应用后即可直接选择保存路径）' : '';
+  const hint = canShare
+    ? '当前环境不支持直接下载文件，可点「分享文件」保存到手机，或复制下方内容粘贴保存为 <strong>' + esc(name) + '</strong>。' + insecureTip
+    : '当前环境不支持直接下载文件，请点「复制内容」或全选下方文本，粘贴保存为 <strong>' + esc(name) + '</strong>。' + insecureTip;
+  modal({
+    title: '导出备份',
+    wide: true,
+    body: '<div class="export-box">' +
+      '<div class="hint" style="margin-top:0;">' + hint + '</div>' +
+      '<textarea class="input export-json" id="exportJson" readonly rows="9">' + esc(text) + '</textarea>' +
+      '</div>',
+    okText: canShare ? '分享文件' : '复制内容',
+    cancelText: '关闭',
+    onOk: async root => {
+      if (canShare) {
+        try {
+          await navigator.share({ files: [file], title: name });
+          setImportNotice('已导出备份：' + name, true);
+          return true;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return false;
+        }
+      }
+      const ta = root.querySelector('#exportJson');
+      ta.focus(); ta.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch (e) {}
+      if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+      }
+      setImportNotice(copied ? '已复制备份内容，请粘贴保存为 ' + name : '复制失败，请长按文本框全选复制，保存为 ' + name, copied);
+      return copied;
+    }
+  });
+}
+$('exportBtn').onclick = async () => {
+  const btn = $('exportBtn');
+  btn.disabled = true;
+  try {
+    const r = await fetch(api('api/config/export'));
+    if (!r.ok) { await readJson(r); return; }
+    const cd = r.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename="([^"]+)"/);
+    const name = m ? m[1] : ('quarkgroupsave-backup-' + Date.now() + '.json');
+    const blob = await r.blob();
+    // 支持 File System Access API 时：弹出系统保存位置选择，选定路径后直接写入文件
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: 'JSON 备份文件', accept: { 'application/json': ['.json'] } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        setImportNotice('已导出备份：' + name, true);
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // 用户取消选择保存位置
+        // 其他异常（如 WebView 受限、用户激活过期）继续走下方兜底
+      }
+    }
+    if (isFnAppShell()) {
+      showExportFallback(blob, await blob.text(), name);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setImportNotice('已导出备份：' + name, true);
+  } catch (e) {
+    setImportNotice('导出失败：' + String(e), false);
+  } finally { btn.disabled = false; }
+};
+
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async () => {
+  const file = $('importFile').files && $('importFile').files[0];
+  $('importFile').value = '';
+  if (!file) return;
+  let payload;
+  try { payload = JSON.parse(await file.text()); }
+  catch (e) {
+    $('importNotice').textContent = '备份文件不是合法 JSON';
+    $('importNotice').style.color = 'var(--danger)';
+    return;
+  }
+  if (!confirm('确定导入备份吗？将恢复 Cookie、群聊、任务与定时等配置；'
+      + ($('importReplace').checked ? '并覆盖清空已有消息与执行记录。' : '并合并消息与执行记录。'))
+      ) return;
+  const btn = $('importBtn');
+  btn.disabled = true;
+  try {
+    if ($('importReplace').checked) payload.replace = true;
+    const r = await fetch(api('api/config/import'), {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+    });
+    const d = await readJson(r);
+    const rows = d.rows || {};
+    const total = Object.values(rows).reduce((a, b) => a + (Number(b) || 0), 0);
+    // 导入后刷新全部页面数据与界面状态，让新配置立即生效
+    cfgLoaded = false;
+    activeGroup = '';
+    editingTaskId = null;
+    taskFormMode = null;
+    selectedSaveLogs.clear();
+    selectedPollLogs.clear();
+    expandedLogFiles.clear();
+    $('logTaskFilter').value = '';
+    $('logStatusFilter').value = '';
+    $('pollGroupFilter').value = '';
+    $('taskNotice').textContent = '';
+    await Promise.all([
+      loadConfig().catch(() => {}),
+      loadTasks().catch(() => {}),
+      loadMessages().catch(() => {}),
+      loadLogs().catch(() => {}),
+      loadResourceTotal().catch(() => {}),
+      loadAccount().catch(() => {}),
+    ]);
+    updateSettingSummaries();
+    $('importNotice').textContent = '导入成功：配置已恢复并刷新全部页面，写入 ' + total + ' 条记录';
+    $('importNotice').style.color = 'var(--c-green-fg)';
+  } catch (e) {
+    $('importNotice').textContent = '导入失败：' + String(e);
+    $('importNotice').style.color = 'var(--danger)';
+  } finally { btn.disabled = false; }
+};
+
+// 状态与记录重置
+const RESET_ACTIONS = [
+  ['resetRecordsBtn', 'records', '确定重置资源转存状态吗？将清除全部去重记录与任务运行统计，资源页的「已转存 / 已跳过」徽章清除，任务会重新检查所有链接（不删除消息与记录）。'],
+  ['resetTaskStatsBtn', 'task_stats', '确定重置任务运行统计吗？仅清除任务页的「最近检查」与错误提示。'],
+  ['clearSaveLogsBtn', 'save_logs', '确定清空全部任务执行记录吗？此操作不可恢复。'],
+  ['clearPollLogsBtn', 'poll_logs', '确定清空全部群聊请求记录吗？此操作不可恢复。'],
+  ['resetAllStateBtn', 'all', '确定重置全部状态与记录吗？将清除去重记录、任务统计、执行记录与群聊请求记录；Cookie、群聊、任务配置与消息不受影响。'],
+];
+function resetNotice(text, ok) {
+  const n = $('resetNotice'); n.textContent = text; n.style.color = ok ? 'var(--c-green-fg)' : 'var(--danger)';
+}
+for (const [id, scope, msg] of RESET_ACTIONS) {
+  $(id).onclick = async () => {
+    if (!confirm(msg)) return;
+    $(id).disabled = true;
+    try {
+      const r = await fetch(api('api/state/reset'), {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({scope}),
+      });
+      const d = await r.json();
+      if (!r.ok) { resetNotice(d.error || '重置失败', false); return; }
+      cfgStatus = d.status || cfgStatus;
+      const rm = d.removed || {};
+      resetNotice('已重置：去重记录 ' + (rm.records || 0) + '、执行记录 ' + (rm.save_logs || 0) + '、群聊请求记录 ' + (rm.poll_logs || 0), true);
+      await Promise.all([loadConfig(), loadTasks(), loadLogs(), loadMessages(), loadResourceTotal()]);
+    } catch (e) { resetNotice(String(e), false); }
+    finally { $(id).disabled = false; }
+  };
+}
+
+// 手动按时间清理数据库消息记录
+function msgCleanupNotice(text, ok) {
+  const n = $('msgCleanupNotice'); n.textContent = text || '';
+  n.style.color = ok ? 'var(--c-green-fg)' : 'var(--danger)';
+}
+async function cleanupMessages(days, label, btn) {
+  const desc = days === 0
+    ? '确定清空数据库全部消息记录吗？已入库消息与资源将清空（不影响 Cookie、群聊、任务配置、去重与执行记录）。'
+    : '确定执行「' + label + '」吗？将清理 ' + days + ' 天前的消息，仅保留最近 ' + days + ' 天内的消息（不影响配置、去重与执行记录）。';
+  if (!confirm(desc)) return;
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch(api('api/messages/cleanup'), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({days}),
+    });
+    const d = await r.json();
+    if (!r.ok) { msgCleanupNotice(d.error || '清理失败', false); return; }
+    cfgStatus = d.status || cfgStatus;
+    msgCleanupNotice('已清理 ' + d.removed + ' 条消息记录', true);
+    await Promise.all([loadConfig(), loadMessages(), loadResourceTotal(), loadLogs()]);
+  } catch (e) { msgCleanupNotice(String(e), false); }
+  finally { if (btn) btn.disabled = false; }
+}
+document.querySelectorAll('.msg-clean-btn').forEach(b => {
+  b.onclick = () => cleanupMessages(Number(b.dataset.days), b.dataset.label || '', b);
+});
+$('msgCleanupCustomBtn').onclick = () => {
+  const days = Number($('msgCleanupDays').value);
+  if (!Number.isInteger(days) || days < 0 || days > 3650) {
+    msgCleanupNotice('天数必须是 0（全部）或 1~3650', false); return;
+  }
+  cleanupMessages(days, days === 0 ? '清理所有' : ('保留 ' + days + ' 天'), $('msgCleanupCustomBtn'));
+};
+
+/* ---------- 主题切换（复用 ui-kit ThemeKit，固定默认蓝） ---------- */
+function parseThemeToken(v) {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  if (s === 'dark' || s === '20') return 'dark';
+  if (s === 'light' || s === '10') return 'light';
+  return '';
+}
+/* 飞牛宿主主题提示：同源祖先页 theme-mode / html.dark|light，或同源 localStorage 主题键 */
+function fnosThemeHint() {
+  try {
+    const bm = document.body && document.body.getAttribute && document.body.getAttribute('theme-mode');
+    const rm = document.documentElement && document.documentElement.getAttribute && document.documentElement.getAttribute('theme-mode');
+    const self = parseThemeToken(bm) || parseThemeToken(rm);
+    if (self) return self;
+    let w = window;
+    for (let i = 0; i < 4 && w.parent && w.parent !== w; i++) {
+      w = w.parent;
+      const d = w.document;
+      if (!d) continue;
+      const hint = parseThemeToken(d.body && d.body.getAttribute && d.body.getAttribute('theme-mode')) ||
+        parseThemeToken(d.documentElement && d.documentElement.getAttribute && d.documentElement.getAttribute('theme-mode'));
+      if (hint) return hint;
+      if (d.documentElement && d.documentElement.classList) {
+        if (d.documentElement.classList.contains('dark')) return 'dark';
+        if (d.documentElement.classList.contains('light')) return 'light';
+      }
+    }
+    return parseThemeToken(localStorage.getItem('os-theme-mode')) || parseThemeToken(localStorage.getItem('fnos-theme-mode'));
+  } catch (e) { return ''; }
+}
+/* 飞牛 App WebView 不透传系统深浅色，此时自动项用「定时切换」代替「跟随系统」 */
+const AUTO_THEME_MODE = (fnosThemeHint() || !/FNAppType\/|FNOS\//i.test(navigator.userAgent || '')) ? 'system' : 'schedule';
+function themeRangePrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem('quarkgroupsave_theme') || '{}');
+    return { from: p.from || '19:00', to: p.to || '07:00' };
+  } catch (e) { return { from: '19:00', to: '07:00' }; }
+}
+function themeRangeText(from, to) {
+  const a = ThemeKit.normalizeHm(from, '19:00'), b = ThemeKit.normalizeHm(to, '07:00');
+  if (a === b) return '未启用';
+  return a + ' – ' + (a > b ? '次日 ' : '') + b;
+}
+ThemeKit.configure({ key: 'quarkgroupsave_theme', defaultMode: AUTO_THEME_MODE, from: '19:00', to: '07:00' });
+ThemeKit.init();
+// 归一缓存里的自动项，使飞牛 App 中旧「跟随系统」自动转为「定时切换」并立即生效
+if (ThemeKit.mode !== 'light' && ThemeKit.mode !== 'dark' && ThemeKit.mode !== AUTO_THEME_MODE) {
+  ThemeKit.setMode(AUTO_THEME_MODE);
+}
+function paintThemeUI() {
+  const mode = ThemeKit.mode;
+  const autoOn = mode === AUTO_THEME_MODE;
+  document.querySelectorAll('.theme-tab').forEach(b => {
+    const on = b.dataset.mode === 'light' ? mode === 'light'
+      : b.dataset.mode === 'dark' ? mode === 'dark' : autoOn;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const autoTab = $('themeAutoTab');
+  if (autoTab) autoTab.textContent = AUTO_THEME_MODE === 'schedule' ? '定时切换' : '跟随系统';
+  const row = $('themeRangeRow');
+  if (row) row.hidden = AUTO_THEME_MODE !== 'schedule';
+  const val = $('themeRangeVal');
+  if (val) { const r = themeRangePrefs(); val.textContent = themeRangeText(r.from, r.to); }
+  updateSettingSummaries();
+}
+function initThemeUI() {
+  document.querySelectorAll('.theme-tab').forEach(b => {
+    b.onclick = () => {
+      const mode = b.dataset.mode === 'auto' ? AUTO_THEME_MODE : b.dataset.mode;
+      ThemeKit.setMode(mode);
+      paintThemeUI();
+      toast('外观已切换为' + (b.textContent || '').trim());
+    };
+  });
+  const editBtn = $('themeRangeEdit');
+  if (editBtn) editBtn.onclick = () => {
+    const r = themeRangePrefs();
+    modal({
+      title: '编辑夜间时段',
+      body: '<div class="theme-range">' +
+        '<label class="field"><span>夜间开始</span><input class="input" id="themeDarkFrom" type="time" value="' + esc(r.from) + '"></label>' +
+        '<label class="field"><span>夜间结束</span><input class="input" id="themeDarkTo" type="time" value="' + esc(r.to) + '"></label>' +
+        '</div><div class="hint">到开始时间切为黑夜，到结束时间切回白天。</div>',
+      okText: '保存',
+      onOk: root => {
+        const from = root.querySelector('#themeDarkFrom').value;
+        const to = root.querySelector('#themeDarkTo').value;
+        if (!from || !to) { toast('请选择开始与结束时间', 'err'); return false; }
+        ThemeKit.setRange(from, to);
+        paintThemeUI();
+        toast('夜间时段已保存');
+        return true;
+      }
+    });
+  };
+  paintThemeUI();
+}
+
+/* ---------- 设置页折叠菜单（默认全部收起，点标题就地展开） ---------- */
+function updateSettingSummaries() {
+  // 外观：显示当前主题模式
+  const onTab = document.querySelector('.theme-tab.on');
+  $('sumAppearance').textContent = onTab ? onTab.textContent.trim() : '跟随系统';
+  // 转存主目录：显示所有具体路径
+  $('sumSaveRoots').textContent = saveRoots.length
+    ? saveRoots.join('、') : '未配置主目录';
+  // 群聊：显示已选群的具体名称 + 数量
+  const selNames = savedGroups.map(g => g.name || ('群 ' + g.id));
+  $('sumGroups').textContent = savedGroups.length
+    ? '已选 ' + savedGroups.length + ' 个：' + selNames.join('、')
+    : (discovered.length ? '已从账号获取 ' + discovered.length + ' 个，未勾选' : '未获取群聊');
+  // 关键字：显示具体关键字
+  $('sumKeywords').textContent = keywordTags.length
+    ? keywordTags.join('、') : '不过滤（展示全部资源）';
+  // 定时计划：显示具体星期 + 时间点
+  const days = Array.from($('schedWeekdays').querySelectorAll('.sched-btn.on')).map(b => b.textContent.trim());
+  const dayTxt = days.length ? days.join('、') : '每天';
+  const pts = schedPoints.slice().sort();
+  $('sumSchedule').textContent = pts.length
+    ? dayTxt + ' ' + pts.join(' / ') : '未设置时间点（不自动请求）';
+}
+function applySubCollapse() {
+  document.querySelectorAll('[data-sub-collapse]').forEach(head => {
+    const key = head.dataset.subCollapse;
+    const body = $('sub-' + key);
+    if (!body) return;
+    const open = head.classList.contains('open');
+    body.hidden = !open;
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const chev = head.querySelector('.ch-chev'), svg = head.querySelector('.ch-svg');
+    if (chev) chev.classList.toggle('open', open);
+    if (svg) svg.classList.toggle('open', open);
+  });
+}
+function initSubCollapse() {
+  document.querySelectorAll('[data-sub-collapse]').forEach(head => {
+    const toggle = () => {
+      head.classList.toggle('open');
+      applySubCollapse();
+    };
+    head.onclick = e => {
+      // 折叠头内的按钮（如「编辑 Cookie」）不触发折叠
+      if (e.target.closest('button')) return;
+      toggle();
+    };
+    head.onkeydown = e => { if (e.target === head && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(); } };
+  });
+  applySubCollapse();
+}
+// 各渲染点刷新摘要，确保收起时显示的值始终与当前配置一致
+const _origRenderSaveRoots = renderSaveRoots;
+renderSaveRoots = function() { _origRenderSaveRoots(); updateSettingSummaries(); };
+const _origRenderConvList = renderConvList;
+renderConvList = function() { _origRenderConvList(); updateSettingSummaries(); };
+const _origRenderKeywordTags = renderKeywordTags;
+renderKeywordTags = function() { _origRenderKeywordTags(); updateSettingSummaries(); };
+const _origRenderSchedPoints = renderSchedPoints;
+renderSchedPoints = function() { _origRenderSchedPoints(); updateSettingSummaries(); };
+
+// 点击任务列表外部关闭「⋯」菜单
+document.addEventListener('click', e => {
+  if (!e.target.closest('.task-more')) {
+    document.querySelectorAll('.task-more.open').forEach(w => w.classList.remove('open'));
+  }
+});
+// 设置页「使用帮助」：在新窗口打开本地帮助页面；宿主不支持新窗口时退回当前窗口
+function openHelpPage() {
+  const url = '__PREFIX__/ui/help.html';
+  let win = null;
+  try { win = window.open(url, '_blank'); } catch (e) {}
+  if (!win) window.location.href = url;
+}
+(function initHelpEntry() {
+  const entry = $('helpEntry');
+  if (!entry) return;
+  entry.onclick = openHelpPage;
+  entry.onkeydown = e => {
+    if (e.target === entry && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openHelpPage(); }
+  };
+})();
+
+initScheduleUI();
+initThemeUI();
+initSubCollapse();
+applyActiveView(viewFromHash());
+loadAccount();
+loadConfig().catch(e => notice(String(e), false));
+loadTasks().catch(()=>{});
+loadMessages().catch(e => notice(String(e), false));
+loadLogs().catch(()=>{});
+loadResourceTotal().catch(()=>{});
+setInterval(() => {
+  loadConfig().catch(()=>{}); loadTasks().catch(()=>{}); loadMessages().catch(()=>{});
+  if (currentView === 'overview') { loadLogs().catch(()=>{}); loadResourceTotal().catch(()=>{}); }
+}, 15000);
+})();
+
+</script>
+</body>
+</html>

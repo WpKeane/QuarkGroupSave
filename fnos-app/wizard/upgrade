@@ -1,0 +1,15 @@
+[
+  {
+    "stepTitle": "升级 夸克快存",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "✨ <b>升级不会动这些</b><br>──────────────<br>🔐 Cookie 与群聊配置<br>📦 已拉取的消息记录<br>⏸️ 升级时服务会停几秒，这期间页面打不开是正常的。"
+      },
+      {
+        "type": "tips",
+        "helpText": "🩺 <b>启动失败看日志</b><br>文件管理 →「应用文件」→ com.quarkgroupsave.app → app.log。"
+      }
+    ]
+  }
+]

@@ -1,0 +1,107 @@
+/* ==========================================================================
+   随记 UI 框架 · 设计令牌（Design Tokens）
+   --------------------------------------------------------------------------
+   · 浅色为默认值（:root），深色在 :root[data-theme="dark"] 覆写同名变量
+   · 换肤 / 换主题包：只需在你自己的 CSS 里重新赋值这些变量，不要改结构
+   · 所有组件颜色只能引用变量，禁止在组件里写死色值
+   ========================================================================== */
+
+:root {
+  /* —— 基础表面与文字 —— */
+  --bg: #f1f5f4;              /* 页面底色 */
+  --panel: #ffffff;           /* 面板 / 卡片 / 弹窗 / 输入框底 */
+  --panel-2: #f5f9f8;         /* 次级表面：分组底、悬停底、内嵌块 */
+  --text: #15211f;            /* 主文字 */
+  --muted: #66787a;           /* 次要文字 / 说明 / 占位 */
+  --line: #e1eae8;            /* 分割线 / 卡片描边 */
+  --line-2: #cfdad7;          /* 强描边：输入框、幽灵按钮、滚动条 */
+
+  /* —— 品牌色 —— */
+  --brand: #2563eb;           /* 主色：主按钮底、选中态、强调文字 */
+  --brand-2: #5585ef;         /* 主色亮部：渐变、进度条 */
+  --brand-soft: #e0e9fc;      /* 主色淡底：选中填充、聚焦光晕、标签 */
+  --brand-ink: #ffffff;       /* 主色之上的文字 / 图标 */
+
+  /* —— 语义色 —— */
+  --danger: #c8443a;
+  --danger-soft: #fdecea;
+
+  /* —— 阴影 —— */
+  --shadow: 0 1px 2px rgba(16, 40, 36, .04), 0 6px 18px rgba(16, 40, 36, .05);
+
+  /* —— 悬浮导航（毛玻璃）—— */
+  --tabbar-bg: rgba(246, 250, 250, .76);
+  --tabbar-line: rgba(255, 255, 255, .65);
+
+  /* —— 圆角 —— */
+  --radius: 14px;             /* 面板 / 弹窗 / KPI 卡 */
+
+  /* —— 日历 / 图表专用色阶（可删，若应用没有对应组件）—— */
+  --l1: #d3efe9;
+  --l2: #97dbce;
+  --l3: #37b29e;
+  --l3-ink: #ffffff;
+  --ink-on-block: #ffffff;
+  --slot-date-bg: #ffffff;
+  --slot-date-fg: #4c6460;
+  --ws-bg: #d3d9e3;
+
+  /* —— 8 组事项色板（--ib 底 / --ifg 前景，按需增删）—— */
+  --c-green-bg: #e0f4e3;  --c-green-fg: #1e7a3c;
+  --c-blue-bg: #e2eefc;   --c-blue-fg: #1f5fa8;
+  --c-amber-bg: #fcf0d9;  --c-amber-fg: #96610d;
+  --c-pink-bg: #fce6ee;   --c-pink-fg: #a83a66;
+  --c-purple-bg: #ece8fb; --c-purple-fg: #6147b5;
+  --c-teal-bg: #d9f2ee;   --c-teal-fg: #0e766b;
+  --c-coral-bg: #fde8df;  --c-coral-fg: #b3522a;
+  --c-gray-bg: #ebeeed;   --c-gray-fg: #58635f;
+}
+
+/* 深色主题：同一组语义变量整体换值，组件 CSS 无需任何改动 */
+:root[data-theme="dark"] {
+  --bg: #0e1413;
+  --panel: #161e1d;
+  --panel-2: #1c2625;
+  --text: #e7f0ee;
+  --muted: #8ba09c;
+  --line: #243130;
+  --line-2: #31403e;
+  --brand: #4c7fef;
+  --brand-2: #6f98f2;
+  --brand-soft: #13243e;
+  --brand-ink: #04201c;
+  --danger: #f07a6f;
+  --danger-soft: #3a1f1c;
+  --shadow: none;
+  --tabbar-bg: rgba(24, 34, 33, .74);
+  --tabbar-line: rgba(255, 255, 255, .08);
+  --l1: #123a35;
+  --l2: #1b5a51;
+  --l3: #2fa391;
+  --l3-ink: #03110f;
+  --ink-on-block: #0b1512;
+  --slot-date-bg: #223230;
+  --slot-date-fg: #a8c2bd;
+  --ws-bg: #354442;
+
+  --c-green-bg: #1c3a27;  --c-green-fg: #7fd69a;
+  --c-blue-bg: #1a2f47;   --c-blue-fg: #8cc2f5;
+  --c-amber-bg: #3b2d15;  --c-amber-fg: #f0c169;
+  --c-pink-bg: #3c2230;   --c-pink-fg: #f09ab9;
+  --c-purple-bg: #2b2646; --c-purple-fg: #b6a6f2;
+  --c-teal-bg: #123a36;   --c-teal-fg: #62cfc2;
+  --c-coral-bg: #3d2a20;  --c-coral-fg: #f3a784;
+  --c-gray-bg: #293130;   --c-gray-fg: #a9b6b3;
+}
+
+/* 自定义颜色：由 colorVars() 输出 --cl/--cd/--fl/--fd，
+   按当前生效主题（data-theme）自动择用浅色版 / 深色版，
+   因此用户自选色也能随主题切换保持可读对比度。 */
+[style*="--cl:"] { --ib: var(--cl); --ifg: var(--fl); }
+:root[data-theme="dark"] [style*="--cl:"] { --ib: var(--cd); --ifg: var(--fd); }
+
+/* 根元素必须保留 light dark，否则 color-scheme 会收窄页面支持方案，
+   导致 prefers-color-scheme 被判定为 light（跟随系统失效）；具体主题在 body 上覆盖原生控件配色 */
+:root { color-scheme: light dark; }
+body { color-scheme: light; }
+:root[data-theme="dark"] body { color-scheme: dark; }
